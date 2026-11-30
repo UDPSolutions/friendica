@@ -107,6 +107,10 @@ class JoinInvite
 				DI::pConfig()->set($uid, self::PCAT, self::KEY_PREAPPROVED, array_values(array_unique($list)));
 
 				Contact::createFromProbeForUser($inviteeUid, $inviterOwner['url']);
+
+				// Same-node follows are processed in this request; finish the pair now.
+				// (If the inviter's side arrives later, Contact::addRelationship finishes it.)
+				self::makeMutual($uid, $inviteeUid);
 			}
 
 			if ($count >= self::warnAt() && !DI::pConfig()->get($uid, self::PCAT, self::KEY_WARNED)) {
@@ -136,6 +140,42 @@ class JoinInvite
 		}
 		DI::pConfig()->set($uid, self::PCAT, self::KEY_PREAPPROVED, array_values(array_diff($list, [$nurl])));
 		return true;
+	}
+
+	/**
+	 * Mark inviter and invitee as mutual connections (FRIEND, not pending) on both sides.
+	 *
+	 * Both are local users of this node, so there is no remote party to negotiate with.
+	 * Introduction::confirm() alone is not enough: local contacts carry network=dfrn, and
+	 * confirm() only promotes to FRIEND / sends the follow-back on its ActivityPub branch,
+	 * which left inviter=FOLLOWER and invitee=pending SHARING (found 2026-11-30 on try).
+	 * Idempotent; returns the number of contact rows that exist and were set.
+	 */
+	public static function makeMutual(int $inviterUid, int $inviteeUid): int
+	{
+		$inviterOwner = User::getOwnerDataById($inviterUid);
+		$inviteeOwner = User::getOwnerDataById($inviteeUid);
+		if (empty($inviterOwner['url']) || empty($inviteeOwner['url'])) {
+			return 0;
+		}
+
+		$fields = ['rel' => Contact::FRIEND, 'pending' => false, 'writable' => true, 'blocked' => false];
+		$done   = 0;
+		foreach ([[$inviterUid, $inviteeOwner['url']], [$inviteeUid, $inviterOwner['url']]] as [$uid, $url]) {
+			$condition = ['uid' => $uid, 'nurl' => Strings::normaliseLink($url), 'self' => false];
+			if (DBA::exists('contact', $condition)) {
+				Contact::update($fields, $condition);
+				$done++;
+			}
+		}
+		DI::logger()->info('UDP invite link: mutual connection', ['inviter' => $inviterUid, 'invitee' => $inviteeUid, 'rows' => $done]);
+		return $done;
+	}
+
+	/** Local user id behind a profile URL on this node, or 0. */
+	public static function localUid(string $url): int
+	{
+		return User::getIdForURL($url);
 	}
 
 	private static function preapproved(int $uid): array

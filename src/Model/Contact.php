@@ -3459,6 +3459,11 @@ class Contact
 							Contact\Introduction::confirm($intro, true);
 							DI::intro()->delete($intro);
 							$udpAutoApproved = true;
+							// Same-node pair: confirm() doesn't promote dfrn-network contacts to
+							// FRIEND or notify the other side, so set both rows directly.
+							if ($inviteeUid = \Friendica\UDP\JoinInvite::localUid($url)) {
+								\Friendica\UDP\JoinInvite::makeMutual((int) $importer['uid'], $inviteeUid);
+							}
 							DI::logger()->info('UDP invite link: auto-approved follow', ['uid' => $importer['uid'], 'url' => $url]);
 						} catch (\Throwable $e) {
 							// Leave the normal pending request in place; the inviter can approve by hand.
