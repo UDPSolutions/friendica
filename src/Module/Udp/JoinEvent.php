@@ -1,6 +1,6 @@
 <?php
 
-// UDP Social — event join page: scan QR → enter name+email → magic link sent → account created as admin
+// UDP Social — token-gated self-registration: pick a username → account created → signed in right away
 // SPDX-FileCopyrightText: 2010-2024 the Friendica project
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,25 +15,40 @@ use Friendica\Database\DBA;
 use Friendica\DI;
 use Friendica\Model\User;
 use Friendica\Navigation\SystemMessages;
+use Friendica\Security\Authentication;
 use Friendica\Util\Profiler;
 use Psr\Log\LoggerInterface;
 
 /**
- * Event-scoped self-registration page.
+ * Token-gated self-registration page ("Just try it" / event QR codes).
  *
  * GET  /join?t=TOKEN — renders the sign-up form (or "closed" if token missing/expired)
- * POST /join?t=TOKEN — creates account as admin, sends magic link, shows confirmation
+ * POST /join?t=TOKEN — creates the account, signs the person in, and hands off to
+ *                      /firstlogin (set a password or skip). The welcome email carries a
+ *                      sign-in link for coming back later; it is not a gate.
  *
- * Configuration keys (set once at deploy time):
- *   udp_join_event.token      — the secret baked into the QR code URL
- *   udp_join_event.expires_at — unix timestamp after which the form closes
+ * Configuration keys (set per slot):
+ *   udp_join_event.token       — the secret in the link / QR code URL
+ *   udp_join_event.expires_at  — unix timestamp after which the form closes (0 = never)
+ *   udp_join_event.grant_admin — true = every joiner becomes a node admin (hand-picked
+ *                                cohorts only). Default false: NEVER enable on a slot
+ *                                whose link is public.
+ *
+ * Joiners must confirm they are 18+ and accept the member terms (/tos §1.1: under-18s
+ * need a parent's confirmation before approval, which an instant signup can't honour —
+ * they use the normal invite path instead).
  */
 class JoinEvent extends BaseModule
 {
 	private SystemMessages $sysMessages;
+	private Authentication $auth;
+
+	/** Submitted values, echoed back into the form after a validation error. */
+	private array $form = [];
 
 	public function __construct(
 		SystemMessages $sysMessages,
+		Authentication $auth,
 		L10n $l10n,
 		BaseURL $baseUrl,
 		Arguments $args,
@@ -45,6 +60,7 @@ class JoinEvent extends BaseModule
 	) {
 		parent::__construct($l10n, $baseUrl, $args, $logger, $profiler, $response, $server, $parameters);
 		$this->sysMessages = $sysMessages;
+		$this->auth        = $auth;
 	}
 
 	protected function post(array $request = []): void
@@ -55,11 +71,13 @@ class JoinEvent extends BaseModule
 
 		self::checkFormSecurityTokenRedirectOnError('/join', 'udp_join_event');
 
-		$name  = trim($request['username'] ?? '');
-		$email = strtolower(trim($request['email'] ?? ''));
+		$name     = trim($request['username'] ?? '');
+		$nickname = strtolower(trim($request['nickname'] ?? ''));
+		$email    = strtolower(trim($request['email'] ?? ''));
+		$this->form = ['username' => $name, 'nickname' => $nickname, 'email' => $email];
 
-		if (!$name || !$email) {
-			$this->sysMessages->addNotice($this->l10n->t('Please fill in your name and email address.'));
+		if (!$name || !$nickname || !$email) {
+			$this->sysMessages->addNotice($this->l10n->t('Please fill in your name, a username, and your email address.'));
 			return;
 		}
 
@@ -68,19 +86,18 @@ class JoinEvent extends BaseModule
 			return;
 		}
 
-		// Derive a nickname from the local part of the email, keeping only safe chars.
-		$nickname = strtolower(preg_replace('/[^a-z0-9_]/', '', preg_replace('/@.*/', '', $email)));
-		if (strlen($nickname) < 3) {
-			$nickname = 'dad' . substr(md5($email), 0, 6);
+		if (empty($request['adult_terms'])) {
+			$this->sysMessages->addNotice($this->l10n->t('Please confirm you\'re 18 or older and agree to the member terms.'));
+			return;
 		}
 
-		// Ensure uniqueness by appending a counter if needed.
-		$base = $nickname;
-		$i    = 1;
-		while (DBA::exists('user', ['nickname' => $nickname])) {
-			$nickname = $base . $i++;
+		if (DBA::exists('user', ['nickname' => $nickname])) {
+			$this->sysMessages->addNotice($this->l10n->t('Someone already has the username "%s". Please try another.', $nickname));
+			return;
 		}
 
+		// User::create validates the nickname (allowed characters, length, forbidden names)
+		// and throws with a readable message.
 		try {
 			$result = User::create([
 				'username'       => $name,
@@ -96,34 +113,42 @@ class JoinEvent extends BaseModule
 
 		$user = $result['user'];
 
-		// Grant admin by appending to the admin_email list.
-		$existing = DI::config()->get('config', 'admin_email', '');
-		$adminList = array_filter(array_map('trim', explode(',', $existing)));
-		if (!in_array($email, $adminList)) {
-			$adminList[] = $email;
-			DI::config()->set('config', 'admin_email', implode(',', $adminList));
+		if (DI::config()->get('udp_join_event', 'grant_admin', false)) {
+			$existing  = DI::config()->get('config', 'admin_email', '');
+			$adminList = array_filter(array_map('trim', explode(',', $existing)));
+			if (!in_array($email, $adminList)) {
+				$adminList[] = $email;
+				DI::config()->set('config', 'admin_email', implode(',', $adminList));
+			}
 		}
 
 		$sitename = DI::config()->get('config', 'sitename');
 		$siteurl  = (string) DI::baseUrl();
 
+		// Welcome email with a sign-in link for next time. Not a gate: they're signed in below.
 		User::sendRegisterOpenEmail(DI::l10n(), $user, $sitename, $siteurl, $result['password']);
 
-		DI::session()->set('udp_join_success', true);
-		$this->baseUrl->redirect('join?t=' . urlencode($request['t'] ?? ''));
+		// Sign in now, the same way MagicLogin does, and hand off to /firstlogin.
+		$login = DBA::selectFirst(
+			'user',
+			['uid', 'username', 'nickname', 'email', 'theme', 'password', 'prvkey',
+			 'timezone', 'register_date', 'page-flags', 'pwdreset_time', 'language'],
+			['uid' => $user['uid']]
+		);
+		if (!DBA::isResult($login)) {
+			// Account exists but we can't sign in here; the emailed link still works.
+			$this->sysMessages->addInfo($this->l10n->t('Your account is ready. Check your email for a sign-in link.'));
+			$this->baseUrl->redirect('login');
+		}
+
+		DI::session()->set('magic_login', true);
+		$this->auth->setForUser($login, true, false);
+		$this->baseUrl->redirect('firstlogin');
 	}
 
 	protected function content(array $request = []): string
 	{
 		$token = $request['t'] ?? '';
-
-		if (DI::session()->get('udp_join_success')) {
-			DI::session()->remove('udp_join_success');
-			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
-				'$state'    => 'success',
-				'$sitename' => DI::config()->get('config', 'sitename'),
-			]);
-		}
 
 		if (!$this->isOpen($token)) {
 			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
@@ -133,10 +158,14 @@ class JoinEvent extends BaseModule
 		}
 
 		return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
-			'$state'                => 'open',
-			'$sitename'             => DI::config()->get('config', 'sitename'),
-			'$token'                => $token,
-			'$form_security_token'  => self::getFormSecurityToken('udp_join_event'),
+			'$state'               => 'open',
+			'$sitename'            => DI::config()->get('config', 'sitename'),
+			'$hostname'            => DI::baseUrl()->getHost(),
+			'$token'               => $token,
+			'$form_security_token' => self::getFormSecurityToken('udp_join_event'),
+			'$v_username'          => $this->form['username'] ?? '',
+			'$v_nickname'          => $this->form['nickname'] ?? '',
+			'$v_email'             => $this->form['email'] ?? '',
 		]);
 	}
 
@@ -145,7 +174,7 @@ class JoinEvent extends BaseModule
 		$expected   = DI::config()->get('udp_join_event', 'token', '');
 		$expires_at = (int) DI::config()->get('udp_join_event', 'expires_at', 0);
 
-		return $token && $expected && $token === $expected
+		return $token && $expected && hash_equals($expected, $token)
 			&& ($expires_at === 0 || time() < $expires_at);
 	}
 }
