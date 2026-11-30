@@ -32,6 +32,12 @@ class MemberInvite extends BaseModule
 
 		self::checkFormSecurityTokenRedirectOnError('/udp/member-invite', 'udp_member_invite');
 
+		// Personal-link slots (try.udp.social): members share their own link; no email to
+		// typed-in addresses and no approval requests to the admin.
+		if (\Friendica\UDP\JoinInvite::enabled() && !DI::userSession()->isSiteAdmin()) {
+			DI::baseUrl()->redirect('udp/member-invite');
+		}
+
 		$contact = trim($request['contact'] ?? '');
 		$note    = trim($request['note']    ?? '');
 
@@ -237,6 +243,21 @@ class MemberInvite extends BaseModule
 	{
 		if (!DI::userSession()->getLocalUserId()) {
 			throw new HTTPException\UnauthorizedException();
+		}
+
+		if (\Friendica\UDP\JoinInvite::enabled() && !DI::userSession()->isSiteAdmin()) {
+			$uid      = DI::userSession()->getLocalUserId();
+			$user     = \Friendica\Model\User::getById($uid, ['nickname', 'username']);
+			$sitename = (string) DI::config()->get('config', 'sitename');
+			$flags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/member_invite_link.tpl'), [
+				'$link'           => \Friendica\UDP\JoinInvite::linkFor($user['nickname'] ?? ''),
+				'$joined'         => \Friendica\UDP\JoinInvite::joinedCount($uid),
+				'$max'            => \Friendica\UDP\JoinInvite::max(),
+				'$full'           => \Friendica\UDP\JoinInvite::isFull($uid),
+				'$share_title_js' => json_encode($sitename, $flags),
+				'$share_text_js'  => json_encode(sprintf("%s invited you to try %s, a private social network. Join here:", $user['username'] ?? 'A friend', $sitename), $flags),
+			]);
 		}
 
 		return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/member_invite.tpl'), [

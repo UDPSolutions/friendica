@@ -3449,7 +3449,22 @@ class Contact
 						$contact_record['id'],
 						$note,
 					);
-					DI::intro()->save($intro);
+					$intro = DI::intro()->save($intro);
+
+					// UDP: someone who joined through this user's personal invite link
+					// (UDP\JoinInvite) is approved with follow-back, exactly like pressing
+					// Approve in /notifications/intros, so both start out connected.
+					if (\Friendica\UDP\JoinInvite::consumePreapproval((int) $importer['uid'], $url)) {
+						try {
+							Contact\Introduction::confirm($intro, true);
+							DI::intro()->delete($intro);
+							$udpAutoApproved = true;
+							DI::logger()->info('UDP invite link: auto-approved follow', ['uid' => $importer['uid'], 'url' => $url]);
+						} catch (\Throwable $e) {
+							// Leave the normal pending request in place; the inviter can approve by hand.
+							DI::logger()->warning('UDP invite link: auto-approve failed', ['uid' => $importer['uid'], 'error' => $e->getMessage()]);
+						}
+					}
 				}
 
 				if ($contact_record['contact-type'] == self::TYPE_COMMUNITY) {
@@ -3458,7 +3473,7 @@ class Contact
 					Circle::addMember(User::getDefaultCircle($importer['uid']), $contact_record['id']);
 				}
 
-				if (($user['notify-flags'] & Notification\Type::INTRO) && $user['page-flags'] == User::PAGE_FLAGS_NORMAL) {
+				if (empty($udpAutoApproved) && ($user['notify-flags'] & Notification\Type::INTRO) && $user['page-flags'] == User::PAGE_FLAGS_NORMAL) {
 					DI::notify()->createFromArray([
 						'type'  => Notification\Type::INTRO,
 						'otype' => Notification\ObjectType::INTRO,

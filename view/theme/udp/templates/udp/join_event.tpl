@@ -9,8 +9,14 @@
 	<h2>We're full for today</h2>
 	<p>Thanks for stopping by! We keep sign-ups to {{$sitename}} small each day. Please come back tomorrow, or email us at <a href="mailto:notify@udp.social">notify@udp.social</a> and we'll get you in.</p>
 
+{{elseif $state == 'group_full'}}
+	<h2>This group is full</h2>
+	<p>{{$inviter_name}} has already brought {{$invite_max}} people to {{$sitename}}, which is as many as one trial account can invite. What a group!</p>
+	<p>Ask {{$inviter_name}} about starting a network of your own together at <a href="https://udp.social/bees">udp.social/bees</a>, or just try it yourself at <a href="https://udp.social/try">udp.social/try</a>.</p>
+
 {{else}}
 	<h2>Join {{$sitename}}</h2>
+	{{if $inviter_name}}<p><strong>{{$inviter_name}} invited you.</strong> Once you join, you'll be connected with them right away.</p>{{/if}}
 	<p>Welcome! This is a shared network, so you can try UDP Social without setting anything up. Pick a username and you're in. It takes about two minutes.</p>
 
 	{{if $notices}}
@@ -19,7 +25,7 @@
 		</div>
 	{{/if}}
 
-	<form method="post" action="/join?t={{$token|escape:'url'}}">
+	<form method="post" action="{{$action}}">
 		<input type="hidden" name="form_security_token" value="{{$form_security_token}}">
 		<input type="hidden" name="t" value="{{$token|escape}}">
 
@@ -62,6 +68,10 @@
 			Join {{$sitename}}
 		</button>
 	</form>
+
+	{{if $fine_print}}
+		<p class="text-muted" style="font-size:.85em;margin-top:1.25rem;">{{$fine_print}}</p>
+	{{/if}}
 {{/if}}
 
 </div>

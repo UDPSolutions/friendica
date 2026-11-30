@@ -18,6 +18,7 @@ use Friendica\DI;
 use Friendica\Model\User;
 use Friendica\Navigation\SystemMessages;
 use Friendica\Security\Authentication;
+use Friendica\UDP\JoinInvite;
 use Friendica\Util\Profiler;
 use Psr\Log\LoggerInterface;
 
@@ -83,8 +84,12 @@ class JoinEvent extends BaseModule
 
 	protected function post(array $request = []): void
 	{
-		if (!$this->isOpen($request['t'] ?? '')) {
+		$inviter = $this->inviter();
+		if (!$this->isOpen($request['t'] ?? '', $inviter)) {
 			return;
+		}
+		if ($inviter && JoinInvite::isFull((int) $inviter['uid'])) {
+			return; // content() renders the "group is full" state
 		}
 
 		self::checkFormSecurityTokenRedirectOnError('/join', 'udp_join_event');
@@ -142,6 +147,11 @@ class JoinEvent extends BaseModule
 		$user = $result['user'];
 		$this->countSignup();
 
+		if ($inviter) {
+			// Count the join, connect newcomer and inviter, warn the inviter at 15.
+			JoinInvite::recordJoin($inviter, (int) $user['uid']);
+		}
+
 		if (DI::config()->get('udp_join_event', 'grant_admin', false)) {
 			$existing  = DI::config()->get('config', 'admin_email', '');
 			$adminList = array_filter(array_map('trim', explode(',', $existing)));
@@ -177,12 +187,22 @@ class JoinEvent extends BaseModule
 
 	protected function content(array $request = []): string
 	{
-		$token = $request['t'] ?? '';
+		$token   = $request['t'] ?? '';
+		$inviter = $this->inviter();
 
-		if (!$this->isOpen($token)) {
+		if (!$this->isOpen($token, $inviter)) {
 			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
 				'$state'    => 'closed',
 				'$sitename' => DI::config()->get('config', 'sitename'),
+			]);
+		}
+
+		if ($inviter && JoinInvite::isFull((int) $inviter['uid'])) {
+			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
+				'$state'        => 'group_full',
+				'$sitename'     => DI::config()->get('config', 'sitename'),
+				'$inviter_name' => $inviter['username'],
+				'$invite_max'   => JoinInvite::max(),
 			]);
 		}
 
@@ -198,6 +218,11 @@ class JoinEvent extends BaseModule
 			'$sitename'            => DI::config()->get('config', 'sitename'),
 			'$hostname'            => DI::baseUrl()->getHost(),
 			'$token'               => $token,
+			'$action'              => $inviter
+				? '/join/' . rawurlencode($inviter['nickname'])
+				: '/join?t=' . rawurlencode($token),
+			'$inviter_name'        => $inviter['username'] ?? '',
+			'$fine_print'          => (string) DI::config()->get('udp_join_event', 'fine_print', ''),
 			'$form_security_token' => self::getFormSecurityToken('udp_join_event'),
 			'$v_username'          => $this->form['username'] ?? '',
 			'$v_nickname'          => $this->form['nickname'] ?? '',
@@ -246,12 +271,26 @@ class JoinEvent extends BaseModule
 		}
 	}
 
-	private function isOpen(string $token): bool
+	/**
+	 * Open when the slot's join token is configured and not expired, and the visitor has
+	 * either the token or a valid personal invite link (/join/{nickname}). Clearing the
+	 * token is the kill switch for both.
+	 */
+	private function isOpen(string $token, ?array $inviter = null): bool
 	{
-		$expected   = DI::config()->get('udp_join_event', 'token', '');
+		$expected   = (string) DI::config()->get('udp_join_event', 'token', '');
 		$expires_at = (int) DI::config()->get('udp_join_event', 'expires_at', 0);
 
-		return $token && $expected && hash_equals($expected, $token)
-			&& ($expires_at === 0 || time() < $expires_at);
+		if ($expected === '' || ($expires_at !== 0 && time() >= $expires_at)) {
+			return false;
+		}
+		return $inviter !== null || ($token !== '' && hash_equals($expected, $token));
+	}
+
+	/** The member behind a personal invite link (/join/{from}), if any and if enabled. */
+	private function inviter(): ?array
+	{
+		$from = (string) ($this->parameters['from'] ?? '');
+		return $from !== '' ? JoinInvite::inviter($from) : null;
 	}
 }
