@@ -8,7 +8,9 @@ namespace Friendica\Module\Udp;
 
 use Friendica\App\Arguments;
 use Friendica\App\BaseURL;
+use Friendica\App\Request;
 use Friendica\BaseModule;
+use Friendica\Core\Cache\Enum\Duration;
 use Friendica\Core\L10n;
 use Friendica\Core\Renderer;
 use Friendica\Database\DBA;
@@ -33,6 +35,13 @@ use Psr\Log\LoggerInterface;
  *   udp_join_event.grant_admin — true = every joiner becomes a node admin (hand-picked
  *                                cohorts only). Default false: NEVER enable on a slot
  *                                whose link is public.
+ *   udp_join_event.daily_cap   — max signups per UTC day through /join (default 50)
+ *   udp_join_event.per_ip      — max signups per IP per UTC day (default 6: a family on one Wi-Fi)
+ *
+ * Abuse guards (the token is public once it's in a link): daily cap, per-IP cap, and a
+ * honeypot field. They bound the damage — chiefly the welcome emails we'd send to typed-in
+ * addresses — rather than stop a determined attacker. Kill switch: clear the token.
+ * Counters live in the node cache (APCu on slots), so a container restart resets them.
  *
  * Joiners must confirm they are 18+ and accept the member terms (/tos §1.1: under-18s
  * need a parent's confirmation before approval, which an instant signup can't honour —
@@ -40,8 +49,15 @@ use Psr\Log\LoggerInterface;
  */
 class JoinEvent extends BaseModule
 {
+	const DEFAULT_DAILY_CAP = 50;
+	const DEFAULT_PER_IP    = 6;
+
+	/** Hidden field real people never see or fill in; bots that fill every input do. */
+	const HONEYPOT = 'website';
+
 	private SystemMessages $sysMessages;
 	private Authentication $auth;
+	private string $remoteAddress;
 
 	/** Submitted values, echoed back into the form after a validation error. */
 	private array $form = [];
@@ -55,12 +71,14 @@ class JoinEvent extends BaseModule
 		LoggerInterface $logger,
 		Profiler $profiler,
 		\Friendica\Module\Response $response,
+		Request $request,
 		array $server,
 		array $parameters = []
 	) {
 		parent::__construct($l10n, $baseUrl, $args, $logger, $profiler, $response, $server, $parameters);
-		$this->sysMessages = $sysMessages;
-		$this->auth        = $auth;
+		$this->sysMessages   = $sysMessages;
+		$this->auth          = $auth;
+		$this->remoteAddress = $request->getRemoteAddress();
 	}
 
 	protected function post(array $request = []): void
@@ -71,7 +89,17 @@ class JoinEvent extends BaseModule
 
 		self::checkFormSecurityTokenRedirectOnError('/join', 'udp_join_event');
 
-		$name     = trim($request['username'] ?? '');
+		// Honeypot: drop silently and look like a normal finish, so a bot learns nothing.
+		if (trim($request[self::HONEYPOT] ?? '') !== '') {
+			$this->logger->notice('udp_join_event: honeypot tripped', ['ip' => $this->remoteAddress]);
+			$this->baseUrl->redirect('login');
+		}
+
+		if ($this->limitReached()) {
+			return; // content() renders the "full for today" state
+		}
+
+		$name    = trim($request['username'] ?? '');
 		$nickname = strtolower(trim($request['nickname'] ?? ''));
 		$email    = strtolower(trim($request['email'] ?? ''));
 		$this->form = ['username' => $name, 'nickname' => $nickname, 'email' => $email];
@@ -112,6 +140,7 @@ class JoinEvent extends BaseModule
 		}
 
 		$user = $result['user'];
+		$this->countSignup();
 
 		if (DI::config()->get('udp_join_event', 'grant_admin', false)) {
 			$existing  = DI::config()->get('config', 'admin_email', '');
@@ -157,6 +186,13 @@ class JoinEvent extends BaseModule
 			]);
 		}
 
+		if ($this->limitReached()) {
+			return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
+				'$state'    => 'full',
+				'$sitename' => DI::config()->get('config', 'sitename'),
+			]);
+		}
+
 		return Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/join_event.tpl'), [
 			'$state'               => 'open',
 			'$sitename'            => DI::config()->get('config', 'sitename'),
@@ -166,7 +202,45 @@ class JoinEvent extends BaseModule
 			'$v_username'          => $this->form['username'] ?? '',
 			'$v_nickname'          => $this->form['nickname'] ?? '',
 			'$v_email'             => $this->form['email'] ?? '',
+			'$honeypot'            => self::HONEYPOT,
 		]);
+	}
+
+	// ── Abuse guards ──────────────────────────────────────────────────────────
+
+	private function dayKey(): string
+	{
+		return 'udp_join_event:day:' . gmdate('Ymd');
+	}
+
+	private function ipKey(): string
+	{
+		// Hashed so raw visitor IPs never sit in the cache.
+		return 'udp_join_event:ip:' . gmdate('Ymd') . ':' . hash('sha256', $this->remoteAddress);
+	}
+
+	private function limitReached(): bool
+	{
+		$dailyCap = (int) DI::config()->get('udp_join_event', 'daily_cap', self::DEFAULT_DAILY_CAP);
+		$perIp    = (int) DI::config()->get('udp_join_event', 'per_ip', self::DEFAULT_PER_IP);
+
+		$day = (int) (DI::cache()->get($this->dayKey()) ?? 0);
+		$ip  = (int) (DI::cache()->get($this->ipKey()) ?? 0);
+
+		if ($day >= $dailyCap || $ip >= $perIp) {
+			$this->logger->notice('udp_join_event: signup limit reached', [
+				'day' => $day, 'daily_cap' => $dailyCap, 'ip_count' => $ip, 'per_ip' => $perIp,
+			]);
+			return true;
+		}
+		return false;
+	}
+
+	private function countSignup(): void
+	{
+		foreach ([$this->dayKey(), $this->ipKey()] as $key) {
+			DI::cache()->set($key, (int) (DI::cache()->get($key) ?? 0) + 1, Duration::DAY * 2);
+		}
 	}
 
 	private function isOpen(string $token): bool

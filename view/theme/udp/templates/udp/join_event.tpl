@@ -5,6 +5,10 @@
 	<h2>Sign-up is closed</h2>
 	<p>This sign-up link isn't open right now. If someone invited you, ask them for a fresh link.</p>
 
+{{elseif $state == 'full'}}
+	<h2>We're full for today</h2>
+	<p>Thanks for stopping by! We keep sign-ups to {{$sitename}} small each day. Please come back tomorrow, or email us at <a href="mailto:notify@udp.social">notify@udp.social</a> and we'll get you in.</p>
+
 {{else}}
 	<h2>Join {{$sitename}}</h2>
 	<p>Welcome! This is a shared network, so you can try UDP Social without setting anything up. Pick a username and you're in. It takes about two minutes.</p>
@@ -12,6 +16,12 @@
 	<form method="post" action="/join?t={{$token|escape:'url'}}">
 		<input type="hidden" name="form_security_token" value="{{$form_security_token}}">
 		<input type="hidden" name="t" value="{{$token|escape}}">
+
+		{{* Honeypot: off-screen, skipped by keyboard and password managers. People never fill it. *}}
+		<div aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;">
+			<label for="join-hp">Leave this empty</label>
+			<input type="text" id="join-hp" name="{{$honeypot}}" value="" tabindex="-1" autocomplete="off">
+		</div>
 
 		<div class="form-group">
 			<label for="join-name">Your name</label>
