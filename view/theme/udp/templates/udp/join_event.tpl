@@ -13,6 +13,12 @@
 	<h2>Join {{$sitename}}</h2>
 	<p>Welcome! This is a shared network, so you can try UDP Social without setting anything up. Pick a username and you're in. It takes about two minutes.</p>
 
+	{{if $notices}}
+		<div class="alert alert-warning" role="alert">
+		{{foreach $notices as $notice}}<p style="margin:0;">{{$notice}}</p>{{/foreach}}
+		</div>
+	{{/if}}
+
 	<form method="post" action="/join?t={{$token|escape:'url'}}">
 		<input type="hidden" name="form_security_token" value="{{$form_security_token}}">
 		<input type="hidden" name="t" value="{{$token|escape}}">

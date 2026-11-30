@@ -52,13 +52,13 @@ class UdpWelcome
 	}
 
 	/**
-	 * True when leaving the tour will create the owner's welcome post: site admin, no welcome post
-	 * yet, and a near-empty timeline (fewer than NEAR_EMPTY_THREADS threads of any kind).
+	 * True when leaving the tour will create the welcome post: no welcome post yet, and a
+	 * near-empty timeline (fewer than NEAR_EMPTY_THREADS threads of any kind). Owners and members
+	 * both get one; the body differs (see welcomePostBody).
 	 */
 	public static function welcomePostPending(int $uid): bool
 	{
 		return $uid
-			&& User::isSiteAdmin($uid)
 			&& !DI::pConfig()->get($uid, self::PCONFIG_CAT, self::KEY_WELCOME_POST)
 			&& DBA::count('post-thread-user', ['uid' => $uid]) < self::NEAR_EMPTY_THREADS;
 	}
@@ -236,7 +236,8 @@ class UdpWelcome
 				. '<p>You can take this tour again any time from <strong>Menu → Help</strong>.</p>'
 				. ($isAdmin
 					? ($postPending ? '<p>That\'s it. Your first post is waiting in your timeline.</p>' : '<p>That\'s it. Questions? <a href="mailto:support@udp.social">support@udp.social</a> reaches a person.</p>')
-					: '<p>Questions? Ask <strong>' . $admin . '</strong>. That\'s what neighbors are for.</p>'),
+					: ($postPending ? '<p>That\'s it. Your first post is waiting in your timeline.</p>' : '')
+						. '<p>Questions? Ask <strong>' . $admin . '</strong>. That\'s what neighbors are for.</p>'),
 			'show'      => ['help'],
 		];
 
@@ -388,7 +389,7 @@ class UdpWelcome
 	// ── Owner welcome post ────────────────────────────────────────────────────
 
 	/**
-	 * Create the one-time "Only me" welcome post for the node owner, only while their timeline is
+	 * Create the one-time "Only me" welcome post (owner or member), only while their timeline is
 	 * near-empty (see welcomePostPending). Idempotent (pconfig). Returns the new item id, or 0 when
 	 * skipped or failed. Never throws.
 	 */
@@ -404,10 +405,11 @@ class UdpWelcome
 				return 0;
 			}
 
+			$isOwner = User::isSiteAdmin($uid);
 			$item = [
 				'uid'       => $uid,
-				'title'     => 'Welcome to your new home on the web',
-				'body'      => self::welcomePostBody(),
+				'title'     => $isOwner ? 'Welcome to your new home on the web' : 'Welcome! Glad you\'re here',
+				'body'      => $isOwner ? self::welcomePostBody() : self::memberWelcomePostBody(),
 				// Only me: the owner's own self contact. Notifier excludes self, so there are no recipients.
 				'allow_cid' => '<' . (int) $owner['id'] . '>',
 				'allow_gid' => '',
@@ -429,6 +431,32 @@ class UdpWelcome
 			DI::logger()->warning('UDP welcome post failed', ['uid' => $uid, 'error' => $e->getMessage()]);
 			return 0;
 		}
+	}
+
+	/**
+	 * Member version: same shape as the owner's, minus owner-only advice (running the node,
+	 * deciding who joins). Optional per-slot paragraph in udp.welcome_member_note (BBCode), e.g.
+	 * the "this is a shared trial network" note on try.udp.social.
+	 */
+	private static function memberWelcomePostBody(): string
+	{
+		$base = (string) DI::baseUrl();
+		$site = self::siteName();
+		$note = trim((string) DI::config()->get('udp', 'welcome_member_note', ''));
+
+		return "[b]This is your first post, and only you can see it.[/b] We put it here so your timeline isn't empty on day one. "
+			. "Delete it whenever you like.\n\n"
+			. "Welcome to " . $site . ". Nobody ranks this timeline, nobody sells ads against it, and nobody trains AI on your family's photos.\n\n"
+			. ($note !== '' ? $note . "\n\n" : '')
+			. "[b]Three things for your first week:[/b]\n"
+			. "[list]\n"
+			. "[*][url=" . $base . "/settings/profile/photo]Add a profile photo[/url] so people recognize you.\n"
+			. "[*][url=" . $base . "/udp/member-invite]Invite someone you'd actually call[/url]. It's more fun with your people here.\n"
+			. "[*][url=" . $base . "/compose]Write your first real post[/url]. A photo from this week is perfect.\n"
+			. "[/list]\n\n"
+			. "Practice here: leave a comment on this post, or star it from its menu. It's private, so nothing you do here reaches anyone else.\n\n"
+			. "Stuck? Look for the Help button in the bottom corner, or [url=" . $base . "/udp/welcome]take the tour again[/url].\n\n"
+			. "— The UDP team";
 	}
 
 	private static function welcomePostBody(): string

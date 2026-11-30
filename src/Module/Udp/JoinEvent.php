@@ -203,6 +203,9 @@ class JoinEvent extends BaseModule
 			'$v_nickname'          => $this->form['nickname'] ?? '',
 			'$v_email'             => $this->form['email'] ?? '',
 			'$honeypot'            => self::HONEYPOT,
+			// Anonymous visitors never get notices via the ping poll; render them inline
+			// like /register does, or validation errors are invisible.
+			'$notices'             => $this->sysMessages->flushNotices(),
 		]);
 	}
 
