@@ -23,7 +23,7 @@
 				<div class="form-group">
 					<label for="contact">Email or Fediverse handle <span class="text-danger">*</span></label>
 					<input type="text" id="contact" name="contact" class="form-control"
-						placeholder="jane@example.com or @jane@theirnode.com" required autocomplete="off">
+						value="{{$contact_prefill}}" placeholder="jane@example.com or @jane@theirnode.com" required autocomplete="off">
 				</div>
 
 				<div class="form-group">

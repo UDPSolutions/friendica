@@ -122,6 +122,15 @@ class Follow extends BaseModule
 			// Possibly it is a remote item and not an account
 			$this->followRemoteItem($url);
 
+			// UDP: a plain email address that isn't a fediverse account is almost always
+			// someone trying to invite a friend from the Connect/Follow box. Send them to the
+			// invite form with the address filled in, instead of a dead-end error.
+			$bare = preg_replace('/^(mailto:|acct:)/i', '', trim($url));
+			if (filter_var($bare, FILTER_VALIDATE_EMAIL)) {
+				$this->sysMessages->addInfo($this->t('%s looks like an email address, not an account we can connect to. You can invite them here instead.', $bare));
+				$this->baseUrl->redirect('udp/member-invite?contact=' . urlencode($bare));
+			}
+
 			$this->sysMessages->addNotice($this->t('That address couldn\'t be found or doesn\'t support connecting. Check the handle and try again.'));
 			$submit  = '';
 			$contact = ['url' => $url, 'network' => Protocol::PHANTOM, 'name' => $url, 'alias' => '', 'keywords' => ''];

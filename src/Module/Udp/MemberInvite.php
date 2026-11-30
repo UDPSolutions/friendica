@@ -243,6 +243,8 @@ class MemberInvite extends BaseModule
 			'$baseurl'              => (string) DI::baseUrl(),
 			'$form_security_token'  => self::getFormSecurityToken('udp_member_invite'),
 			'$is_admin'             => DI::userSession()->isSiteAdmin(),
+			// Prefill, e.g. when Contact\Follow redirects an email typed into the Connect box.
+			'$contact_prefill'      => trim($request['contact'] ?? ''),
 		]);
 	}
 }
