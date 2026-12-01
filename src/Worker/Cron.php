@@ -110,6 +110,11 @@ class Cron
 
 			Worker::add(Worker::PRIORITY_LOW, 'Expire');
 
+			// UDP: trial-network inactivity clean-up (try.udp.social only; no-op elsewhere)
+			if (\Friendica\UDP\TrialExpiry::enabled()) {
+				Worker::add(Worker::PRIORITY_LOW, 'UdpTrialExpiry');
+			}
+
 			Worker::add(Worker::PRIORITY_LOW, 'RemoveUnusedTags');
 
 			Worker::add(Worker::PRIORITY_LOW, 'RemoveUnusedContacts');
