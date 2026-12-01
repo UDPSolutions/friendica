@@ -124,6 +124,15 @@ class JoinEvent extends BaseModule
 			return;
 		}
 
+		// /join signs people in without proving they own the address, and Friendica treats any
+		// account whose email is in config.admin_email as a site admin. So an address that is
+		// already on an account (admin or not) must never open a second, instantly signed-in
+		// account. Found 2026-11-30: patbotthree joined try with the admin's address and was admin.
+		if (DBA::exists('user', ['email' => $email]) || in_array($email, User::getAdminEmailList(), true)) {
+			$this->sysMessages->addNotice($this->l10n->t('That email address already has an account here. If it\'s yours, please sign in instead.'));
+			return;
+		}
+
 		if (DBA::exists('user', ['nickname' => $nickname])) {
 			$this->sysMessages->addNotice($this->l10n->t('Someone already has the username "%s". Please try another.', $nickname));
 			return;
