@@ -8,6 +8,7 @@ namespace Friendica\Security;
 
 use Friendica\Database\DBA;
 use Friendica\DI;
+use Friendica\UDP\ConfigFlag;
 use Friendica\Util\DateTimeFormat;
 use lbuchs\WebAuthn\Binary\ByteBuffer;
 use lbuchs\WebAuthn\WebAuthn;
@@ -41,7 +42,7 @@ final class UdpPasskey
 	 */
 	public static function enabled(): bool
 	{
-		return (bool)DI::config()->get('udp', 'passkeys', false);
+		return ConfigFlag::get('udp', 'passkeys', false);
 	}
 
 	public static function rpId(): string

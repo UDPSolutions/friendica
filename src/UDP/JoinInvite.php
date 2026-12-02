@@ -39,7 +39,7 @@ class JoinInvite
 
 	public static function enabled(): bool
 	{
-		return (bool) DI::config()->get('udp_join_event', 'member_links', false);
+		return ConfigFlag::get('udp_join_event', 'member_links', false);
 	}
 
 	public static function warnAt(): int

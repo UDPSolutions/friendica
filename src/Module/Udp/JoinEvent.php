@@ -18,6 +18,7 @@ use Friendica\DI;
 use Friendica\Model\User;
 use Friendica\Navigation\SystemMessages;
 use Friendica\Security\Authentication;
+use Friendica\UDP\ConfigFlag;
 use Friendica\UDP\JoinInvite;
 use Friendica\Util\Profiler;
 use Psr\Log\LoggerInterface;
@@ -161,7 +162,7 @@ class JoinEvent extends BaseModule
 			JoinInvite::recordJoin($inviter, (int) $user['uid']);
 		}
 
-		if (DI::config()->get('udp_join_event', 'grant_admin', false)) {
+		if (ConfigFlag::get('udp_join_event', 'grant_admin', false)) {
 			$existing  = DI::config()->get('config', 'admin_email', '');
 			$adminList = array_filter(array_map('trim', explode(',', $existing)));
 			if (!in_array($email, $adminList)) {

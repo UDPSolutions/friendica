@@ -64,7 +64,7 @@ class TrialExpiry
 
 	public static function configuredDryRun(): bool
 	{
-		return (bool) DI::config()->get('udp_join_event', 'inactivity_dry_run', true);
+		return ConfigFlag::get('udp_join_event', 'inactivity_dry_run', true);
 	}
 
 	/**
