@@ -316,6 +316,12 @@ $(function() {
 			$(".circle-"+gid+" .notify").addClass("show").text(gcount);
 		});
 
+		// UDP Groups sidebar: clear text too (.badge:empty is what hides it)
+		$("#sidebar-udp-groups-ul .notify").removeClass("show").text("");
+		$(data.udp_groups).each(function(key, group) {
+			$("#sidebar-udp-groups-ul .udp-group-" + group.id + " .notify").addClass("show").text(group.count);
+		});
+
 		$(".group-widget-entry .notify").removeClass("show");
 		$(data.groups).each(function(key, group) {
 			var fid = group.id;

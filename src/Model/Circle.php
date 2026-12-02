@@ -168,6 +168,7 @@ class Circle
 				(SELECT COUNT(*) FROM `post-user`
 					WHERE `uid` = ?
 					AND `unseen`
+					AND `parent-uri-id` NOT IN (SELECT `uri-id` FROM `udp-group-post`)
 					AND `contact-id` IN
 						(SELECT `contact-id`
 						FROM `group_member` AS `circle_member`

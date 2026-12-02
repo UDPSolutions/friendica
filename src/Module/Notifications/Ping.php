@@ -22,6 +22,7 @@ use Friendica\Core\Session\Capability\IHandleUserSessions;
 use Friendica\Database\Database;
 use Friendica\Model\Circle;
 use Friendica\Model\Post;
+use Friendica\Model\UdpGroupCircle;
 use Friendica\Model\User;
 use Friendica\Model\Verb;
 use Friendica\Module\Register;
@@ -94,6 +95,7 @@ class Ping extends BaseModule
 		$sysnotify_count = 0;
 		$circles_unseen  = [];
 		$groups_unseen   = [];
+		$udp_groups_unseen = [];
 
 		$event_count          = 0;
 		$today_event_count    = 0;
@@ -129,6 +131,9 @@ class Ping extends BaseModule
 					}
 				}
 			}
+
+			// UDP Groups (private shared posting spaces): same badge as circles get.
+			$udp_groups_unseen = UdpGroupCircle::countUnseenForUser($this->session->getLocalUserId());
 
 			$intros = $this->introductionRepo->selectForUser($this->session->getLocalUserId());
 
@@ -252,7 +257,8 @@ class Ping extends BaseModule
 		$data['birthdays-today'] = $today_birthday_count;
 		$data['circles']         = $circles_unseen;
 		$data['groups']          = $groups_unseen;
-		$data['notification']    = ($notification_count < 50) ? $notification_count : '49+';
+		$data['udp_groups']      = $udp_groups_unseen;
+		$data['notification']  = ($notification_count < 50) ? $notification_count : '49+';
 
 		$data['notifications'] = $navNotifications;
 

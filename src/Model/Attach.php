@@ -135,6 +135,21 @@ class Attach
 
 		$item = self::selectFirst([], $conditions);
 
+		// UDP: Group posts reach members by fan-out, not ACL; let members play each other's media.
+		if (!DBA::isResult($item) && $sql_acl !== '') {
+			$candidate = self::selectFirst([], ['id' => $id]);
+			if (DBA::isResult($candidate) && UdpGroupCircle::viewerCanSeeViaGroup(
+				(int) $r['uid'],
+				(int) DI::userSession()->getLocalUserId(),
+				(string) $candidate['allow_cid'],
+				(string) $candidate['allow_gid'],
+				(string) $candidate['deny_cid'],
+				(string) $candidate['deny_gid']
+			)) {
+				$item = $candidate;
+			}
+		}
+
 		return $item;
 	}
 

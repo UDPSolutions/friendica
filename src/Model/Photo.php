@@ -164,6 +164,22 @@ class Photo
 		$params     = ['order' => ['scale' => true]];
 		$photo      = self::selectFirst([], $conditions, $params);
 
+		// UDP: Group posts reach members by fan-out, not ACL; let members see each other's photos.
+		if (!DBA::isResult($photo) && $sql_acl !== '') {
+			$viewerUid = $visitor_uid ?: (int) DI::userSession()->getLocalUserId();
+			$candidate = self::selectFirst([], ['`resource-id` = ? AND `scale` <= ?', $resourceid, $scale], $params);
+			if (DBA::isResult($candidate) && UdpGroupCircle::viewerCanSeeViaGroup(
+				(int) $uid,
+				$viewerUid,
+				(string) $candidate['allow_cid'],
+				(string) $candidate['allow_gid'],
+				(string) $candidate['deny_cid'],
+				(string) $candidate['deny_gid']
+			)) {
+				$photo = $candidate;
+			}
+		}
+
 		return $photo;
 	}
 

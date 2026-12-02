@@ -727,6 +727,91 @@ class UdpGroupCircle
 		}
 	}
 
+	// ── Media access ──────────────────────────────────────────────────────────
+
+	/**
+	 * Group posts reach members by direct fan-out (doFanOut), not by ACL, so the
+	 * attached photo/attach rows still carry the poster's compose ACL:
+	 * allow_cid = <group actor's contact in the poster's book><poster>. Other
+	 * members aren't in that list, and /photo and /attach refused them.
+	 *
+	 * Returns true when $viewerUid is a local member of a group whose actor
+	 * contact (in $ownerUid's book) is in $allowCid, and the owner is a member
+	 * too. Never overrides an explicit deny.
+	 */
+	public static function viewerCanSeeViaGroup(int $ownerUid, int $viewerUid, string $allowCid, string $allowGid, string $denyCid, string $denyGid): bool
+	{
+		if (!$ownerUid || !$viewerUid || $ownerUid === $viewerUid || $allowCid === '' || $denyGid !== '') {
+			return false;
+		}
+
+		if ($denyCid !== '') {
+			$viewerSelf = Contact::selectFirst(['nurl'], ['uid' => $viewerUid, 'self' => true]);
+			if (!DBA::isResult($viewerSelf)) {
+				return false;
+			}
+			$viewerInOwnerBook = Contact::selectFirst(['id'], ['uid' => $ownerUid, 'nurl' => $viewerSelf['nurl'], 'deleted' => false]);
+			if (DBA::isResult($viewerInOwnerBook) && str_contains($denyCid, '<' . $viewerInOwnerBook['id'] . '>')) {
+				return false;
+			}
+		}
+
+		preg_match_all('/<(\d+)>/', $allowCid, $matches);
+		foreach ($matches[1] as $rawContactId) {
+			$contact = Contact::selectFirst(['url'], ['id' => (int)$rawContactId, 'uid' => $ownerUid]);
+			if (!DBA::isResult($contact)) {
+				continue;
+			}
+			$actorUid = User::getIdForURL($contact['url']);
+			if (!$actorUid) {
+				continue;
+			}
+			$circle = self::getByActorUid($actorUid);
+			if (!$circle || !empty($circle['closed'])) {
+				continue;
+			}
+			if (self::isMemberByUid($circle['id'], $ownerUid) && self::isMemberByUid($circle['id'], $viewerUid)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// ── Unseen counts ─────────────────────────────────────────────────────────
+
+	/**
+	 * Unseen post counts per group for the /ping sidebar badges, mirroring
+	 * Circle::countUnseen(). Counts the member's own post-user rows (top-level
+	 * fan-out copies and comments) whose thread was posted to the group.
+	 *
+	 * @return array<array{id:int,count:int}>
+	 */
+	public static function countUnseenForUser(int $uid): array
+	{
+		if (!$uid) {
+			return [];
+		}
+
+		$stmt = DBA::p(
+			"SELECT `m`.`circle-id` AS `id`, COUNT(`pu`.`id`) AS `count`
+				FROM `udp-group-circle-member` AS `m`
+				INNER JOIN `udp-group-circle` AS `c` ON `c`.`id` = `m`.`circle-id` AND `c`.`closed` IS NULL
+				INNER JOIN `udp-group-post` AS `gp` ON `gp`.`circle-id` = `m`.`circle-id`
+				INNER JOIN `post-user` AS `pu` ON `pu`.`parent-uri-id` = `gp`.`uri-id` AND `pu`.`uid` = ? AND `pu`.`unseen`
+				WHERE `m`.`uid` = ?
+				GROUP BY `m`.`circle-id`",
+			$uid,
+			$uid
+		);
+
+		$result = [];
+		foreach (DBA::toArray($stmt) as $row) {
+			$result[] = ['id' => (int)$row['id'], 'count' => (int)$row['count']];
+		}
+		return $result;
+	}
+
 	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
 	// ── Internal helpers ──────────────────────────────────────────────────────

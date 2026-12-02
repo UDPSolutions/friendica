@@ -16,8 +16,9 @@
 		<div id="sidebar-udp-groups-list" class="sidebar-widget-list">
 			<ul id="sidebar-udp-groups-ul">
 				{{foreach $circles as $circle}}
-					<li class="sidebar-circle-li" style="display:flex;align-items:center;">
+					<li class="sidebar-circle-li udp-group-{{$circle.id}}" style="display:flex;align-items:center;">
 						<a id="sidebar-udp-group-{{$circle.id}}" class="sidebar-circle-element" href="{{$circle.href}}" style="flex:1;">{{$circle.name}}</a>
+						<a href="{{$circle.href}}" class="notify badge" title="Unread posts" style="margin:0 4px;"></a>
 						<a href="{{$circle.members_href}}" class="faded-icon" title="Members &amp; Settings" style="padding:0 4px;"><i class="fa fa-cog" aria-hidden="true"></i></a>
 					</li>
 				{{foreachelse}}
