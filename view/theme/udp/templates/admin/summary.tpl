@@ -28,6 +28,10 @@
 	<dl>
 		<dt>{{$version_label}}</dt>
 		<dd>{{$platform}} {{$codename}} {{$VERSION}}<span id="udp-ver-admin"></span></dd>
+		{{if $udp_data_location}}
+		<dt>{{$udp_data_location_label}}</dt>
+		<dd>Your community is hosted in our data center in {{$udp_data_location}}.</dd>
+		{{/if}}
 	</dl>
 
 

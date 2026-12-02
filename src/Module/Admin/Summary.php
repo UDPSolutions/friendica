@@ -216,6 +216,9 @@ class Summary extends BaseAdmin
 			'$build'              => DI::config()->get('system', 'build'),
 			'$udp_build_hash'     => $udpBuildHash,
 			'$udp_db_version'     => (int) DI::config()->get('udp', 'db_version', 0),
+			// ToS §8.8 ("disclosed … in your account dashboard"); set at slot deploy.
+			'$udp_data_location'  => (string) DI::config()->get('udp', 'data_location', ''),
+			'$udp_data_location_label' => DI::l10n()->t('Data center location'),
 			'$addons'             => [DI::l10n()->t('Active addons'), $addons],
 			'$serversettings'     => $server_settings,
 			'$warningtext'        => $warningtext,
