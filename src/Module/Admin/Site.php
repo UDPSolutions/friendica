@@ -642,7 +642,6 @@ class Site extends BaseAdmin
 		$sitename         = strip_tags(trim($_POST['sitename'] ?? ''));
 		$language         = trim($_POST['language'] ?? '');
 		$register_text    = strip_tags(trim($_POST['register_text'] ?? ''));
-		$explicit_content = !empty($_POST['explicit_content']);
 
 		$transactionConfig = DI::config()->beginTransaction();
 
@@ -654,7 +653,6 @@ class Site extends BaseAdmin
 			$transactionConfig->set('system', 'language', $language);
 		}
 		$transactionConfig->set('config', 'register_text', $register_text);
-		$transactionConfig->set('system', 'explicit_content', $explicit_content);
 
 		$transactionConfig->commit();
 
@@ -676,7 +674,6 @@ class Site extends BaseAdmin
 			'$sitename'         => ['sitename', DI::l10n()->t('Site name'), DI::config()->get('config', 'sitename'), DI::l10n()->t('The name of your server. It appears at the top of every page and in the emails your members receive.'), '', !DI::config()->isWritable('config', 'sitename') ? 'disabled' : ''],
 			'$language'         => ['language', DI::l10n()->t('Default language'), DI::config()->get('system', 'language'), DI::l10n()->t('The language new members and visitors see first. Each member can pick their own in their settings.'), $lang_choices, !DI::config()->isWritable('system', 'language') ? 'disabled' : ''],
 			'$register_text'    => ['register_text', DI::l10n()->t('Welcome text for new members'), DI::config()->get('config', 'register_text'), DI::l10n()->t('Shown at the top of the sign-up page when someone uses one of your invites. A sentence or two about who this server is for works well.')],
-			'$explicit_content' => ['explicit_content', DI::l10n()->t('Adult content'), DI::config()->get('system', 'explicit_content'), DI::l10n()->t('Check this only if your server is mainly for adult content not suitable for minors. A note about it will appear on the sign-up page.')],
 
 			'$form_security_token' => self::getFormSecurityToken('admin_site'),
 		]);
