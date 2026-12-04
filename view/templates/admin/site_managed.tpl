@@ -1,5 +1,6 @@
 {{*
-  * UDP: the owner-facing Admin → Site page (Site::contentManaged).
+  * UDP: the owner-facing Admin → Site page (Site::contentManaged). Lives in
+  * view/templates (not the udp theme) so it renders under any theme.
   * Only the fields Site::postManaged() saves belong here; every other setting is
   * UDP-managed. The full Friendica form shows only when udp.full_admin is on.
   *}}
@@ -14,7 +15,6 @@
 		{{include file="field_input.tpl" field=$sitename}}
 		{{include file="field_select.tpl" field=$language}}
 		{{include file="field_textarea.tpl" field=$register_text}}
-		{{include file="field_checkbox.tpl" field=$explicit_content}}
 		<div class="submit">
 			<input type="submit" name="page_site" class="btn btn-primary" value="{{$submit}}"/>
 		</div>
