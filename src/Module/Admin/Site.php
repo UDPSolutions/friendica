@@ -21,6 +21,7 @@ use Friendica\Module\Conversation\Community;
 use Friendica\Module\Register;
 use Friendica\Protocol\ActivityPub\Processor;
 use Friendica\Protocol\Relay;
+use Friendica\UDP\ConfigFlag;
 use Friendica\Util\BasePath;
 use Friendica\Util\EMailer\MailBuilder;
 use Friendica\Util\Strings;
@@ -42,7 +43,12 @@ class Site extends BaseAdmin
 			return;
 		}
 
-		$sitename         = (!empty($_POST['sitename'])         ? strip_tags(trim($_POST['sitename'])) : '');
+		if (!self::udpFullAdmin()) {
+			self::postManaged();
+			return;
+		}
+
+		$sitename        = (!empty($_POST['sitename'])         ? strip_tags(trim($_POST['sitename'])) : '');
 		$sender_email     = (!empty($_POST['sender_email'])     ? trim($_POST['sender_email'])  : '');
 		$banner           = (!empty($_POST['banner'])           ? trim($_POST['banner'])                             : false);
 		$email_banner     = (!empty($_POST['email_banner'])     ? trim($_POST['email_banner'])                       : false);
@@ -352,6 +358,10 @@ class Site extends BaseAdmin
 		/* Installed langs */
 		$lang_choices = DI::l10n()->getAvailableLanguages();
 
+		if (!self::udpFullAdmin()) {
+			return self::contentManaged($lang_choices);
+		}
+
 		if (DI::config()->get('system', 'directory_submit_url') &&
 			!DI::config()->get('system', 'directory')) {
 			DI::config()->set('system', 'directory', dirname(DI::config()->get('system', 'directory_submit_url')));
@@ -610,6 +620,65 @@ class Site extends BaseAdmin
 
 			'$form_security_token' => self::getFormSecurityToken('admin_site'),
 			'$relocate_button'     => DI::l10n()->t('Start Relocation'),
+		]);
+	}
+
+	/**
+	 * UDP: slot owners are site admins, but almost every setting on this page belongs to
+	 * UDP (proxy, workers, DB cleanup, relays, system actor, sender email...). Unless
+	 * `udp.full_admin` is on (friendica.udp.social only), owners get a short page with the
+	 * fields below, and a save changes only those fields.
+	 *
+	 * The full form can't simply drop fields: post() rebuilds every setting from $_POST, so a
+	 * missing field would save as blank/false/0 (register_policy 0 closes /register).
+	 */
+	private static function udpFullAdmin(): bool
+	{
+		return ConfigFlag::get('udp', 'full_admin', false);
+	}
+
+	private static function postManaged(): void
+	{
+		$sitename         = strip_tags(trim($_POST['sitename'] ?? ''));
+		$language         = trim($_POST['language'] ?? '');
+		$register_text    = strip_tags(trim($_POST['register_text'] ?? ''));
+		$explicit_content = !empty($_POST['explicit_content']);
+
+		$transactionConfig = DI::config()->beginTransaction();
+
+		// An empty site name would blank the header and email sender name; keep the old one.
+		if ($sitename !== '' && DI::config()->isWritable('config', 'sitename')) {
+			$transactionConfig->set('config', 'sitename', $sitename);
+		}
+		if ($language !== '' && array_key_exists($language, DI::l10n()->getAvailableLanguages()) && DI::config()->isWritable('system', 'language')) {
+			$transactionConfig->set('system', 'language', $language);
+		}
+		$transactionConfig->set('config', 'register_text', $register_text);
+		$transactionConfig->set('system', 'explicit_content', $explicit_content);
+
+		$transactionConfig->commit();
+
+		DI::sysmsg()->addInfo(DI::l10n()->t('Your settings have been saved.'));
+		DI::baseUrl()->redirect('admin/site');
+	}
+
+	private static function contentManaged(array $lang_choices): string
+	{
+		$t = Renderer::getMarkupTemplate('admin/site_managed.tpl');
+		return Renderer::replaceMacros($t, [
+			'$title'   => DI::l10n()->t('Administration'),
+			'$page'    => DI::l10n()->t('Site'),
+			'$intro'   => DI::l10n()->t('These are the settings you can change for your server. Everything else, like storage, email delivery and security, is looked after by UDP Social, so you don\'t need to worry about it.'),
+			'$help'    => DI::l10n()->t('Questions? Write to us at %s and we\'ll help.', '<a href="mailto:support@udp.social">support@udp.social</a>'),
+			'$submit'  => DI::l10n()->t('Save Settings'),
+
+			// name, label, value, help string, extra data...
+			'$sitename'         => ['sitename', DI::l10n()->t('Site name'), DI::config()->get('config', 'sitename'), DI::l10n()->t('The name of your server. It appears at the top of every page and in the emails your members receive.'), '', !DI::config()->isWritable('config', 'sitename') ? 'disabled' : ''],
+			'$language'         => ['language', DI::l10n()->t('Default language'), DI::config()->get('system', 'language'), DI::l10n()->t('The language new members and visitors see first. Each member can pick their own in their settings.'), $lang_choices, !DI::config()->isWritable('system', 'language') ? 'disabled' : ''],
+			'$register_text'    => ['register_text', DI::l10n()->t('Welcome text for new members'), DI::config()->get('config', 'register_text'), DI::l10n()->t('Shown at the top of the sign-up page when someone uses one of your invites. A sentence or two about who this server is for works well.')],
+			'$explicit_content' => ['explicit_content', DI::l10n()->t('Adult content'), DI::config()->get('system', 'explicit_content'), DI::l10n()->t('Check this only if your server is mainly for adult content not suitable for minors. A note about it will appear on the sign-up page.')],
+
+			'$form_security_token' => self::getFormSecurityToken('admin_site'),
 		]);
 	}
 }
