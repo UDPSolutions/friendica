@@ -11,6 +11,7 @@ use Friendica\BaseModule;
 use Friendica\Core\Renderer;
 use Friendica\DI;
 use Friendica\Network\HTTPException;
+use Friendica\UDP\ConfigFlag;
 
 /**
  * This abstract module is meant to be extended by all modules that are reserved to administrator users.
@@ -51,7 +52,34 @@ abstract class BaseAdmin extends BaseModule
 		if (DI::userSession()->getSubManagedUserId()) {
 			throw new HTTPException\ForbiddenException(DI::l10n()->t('Submanaged account can\'t access the administration pages. Please log back in as the main account.'));
 		}
+
+		// UDP: infrastructure pages are UDP's job, not the slot owner's. They're already out
+		// of the sidebar; this closes them to typed URLs too. static::class is the calling
+		// module because self:: forwards late static binding.
+		if (in_array(static::class, self::UDP_MANAGED_MODULES, true) && !ConfigFlag::get('udp', 'full_admin', false)) {
+			if ($interactive) {
+				DI::sysmsg()->addNotice(DI::l10n()->t('That page is looked after by UDP Social, so there\'s nothing you need to change there.'));
+				DI::baseUrl()->redirect('admin');
+			}
+			throw new HTTPException\ForbiddenException(DI::l10n()->t('That page is looked after by UDP Social.'));
+		}
 	}
+
+	/** UDP: admin modules hidden unless `udp.full_admin` is on (friendica.udp.social only). */
+	private const UDP_MANAGED_MODULES = [
+		Admin\Addons\Details::class,
+		Admin\Addons\Index::class,
+		Admin\DBSync::class,
+		Admin\Features::class,
+		Admin\Logs\Settings::class,
+		Admin\Logs\View::class,
+		Admin\PhpInfo::class,
+		Admin\Queue::class,
+		Admin\Storage::class,
+		Admin\Themes\Details::class,
+		Admin\Themes\Embed::class,
+		Admin\Themes\Index::class,
+	];
 
 	/**
 	 * UDP: enforce admin access on every admin POST, not only on page render.
