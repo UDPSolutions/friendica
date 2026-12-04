@@ -671,7 +671,12 @@ class Site extends BaseAdmin
 			'$submit'  => DI::l10n()->t('Save Settings'),
 
 			// name, label, value, help string, extra data...
-			'$sitename'         => ['sitename', DI::l10n()->t('Site name'), DI::config()->get('config', 'sitename'), DI::l10n()->t('The name of your server. It appears at the top of every page and in the emails your members receive.'), '', !DI::config()->isWritable('config', 'sitename') ? 'disabled' : ''],
+			// Read-only when a slot still has FRIENDICA_SITENAME in its env (provisioning/unpin_sitename.sh).
+			'$sitename'         => ['sitename', DI::l10n()->t('Site name'), DI::config()->get('config', 'sitename'),
+				DI::config()->isWritable('config', 'sitename')
+					? DI::l10n()->t('The name of your server. It appears at the top of every page and in the emails your members receive.')
+					: DI::l10n()->t('The name of your server. We\'re still setting things up so you can change it here; until then, write to us at support@udp.social and we\'ll change it for you.'),
+				'', !DI::config()->isWritable('config', 'sitename') ? 'disabled' : ''],
 			'$language'         => ['language', DI::l10n()->t('Default language'), DI::config()->get('system', 'language'), DI::l10n()->t('The language new members and visitors see first. Each member can pick their own in their settings.'), $lang_choices, !DI::config()->isWritable('system', 'language') ? 'disabled' : ''],
 			'$register_text'    => ['register_text', DI::l10n()->t('Welcome text for new members'), DI::config()->get('config', 'register_text'), DI::l10n()->t('Shown at the top of the sign-up page when someone uses one of your invites. A sentence or two about who this server is for works well.')],
 
