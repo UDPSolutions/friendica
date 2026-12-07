@@ -3,6 +3,9 @@
   *}}
 <div id="magic-link-request-wrapper" class="generic-page-wrapper">
 	<h1>{{$title}}</h1>
+	{{foreach $notices as $notice}}
+		<div class="alert alert-warning" role="alert">{{$notice}}</div>
+	{{/foreach}}
 	<p>{{$intro}}</p>
 
 	<form action="login/email" method="post">

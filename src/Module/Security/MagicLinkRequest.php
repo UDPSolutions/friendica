@@ -97,6 +97,9 @@ final class MagicLinkRequest extends BaseModule
 		$tpl = Renderer::getMarkupTemplate('security/magic_link_request.tpl');
 		return Renderer::replaceMacros($tpl, [
 			'$sitename'            => DI::config()->get('config', 'sitename'),
+			// Rendered by the template: anonymous visitors get no ping-driven notices. Set by
+			// MagicLogin when a dead link (used, replaced, expired) sends people here.
+			'$notices'             => $this->sysMessages->flushNotices(),
 			'$title'               => $this->t('Email me a sign-in link'),
 			'$intro'               => $this->t('Enter your email address or username. We\'ll email you a link that signs you in — no password needed.'),
 			'$label_login'         => $this->t('Email or username'),

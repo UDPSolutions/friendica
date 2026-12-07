@@ -150,15 +150,19 @@ final class MagicLogin extends BaseModule
 			 'account_removed' => false, 'account_expired' => false]
 		);
 
+		// Dead links land on /login/email ("Email me a sign-in link"), not /login or /lostpass:
+		// magic-link users usually have no password they know, so a password form is a dead end.
+		// The common case is an older email whose link a newer one replaced (only one token is
+		// pending per user). First real alpha user hit exactly this on 2026-12-05.
 		if (!DBA::isResult($user)) {
-			$this->sysMessages->addNotice($this->l10n->t('Login link is invalid or has already been used.'));
-			$this->baseUrl->redirect('login');
+			$this->sysMessages->addNotice($this->l10n->t('That sign-in link has already been used, or a newer email replaced it. We can email you a fresh one below.'));
+			$this->baseUrl->redirect('login/email');
 		}
 
 		if ($user['pwdreset_time'] < DateTimeFormat::utc('now - ' . self::TOKEN_TTL)) {
 			DBA::update('user', ['pwdreset' => null, 'pwdreset_time' => null], ['uid' => $user['uid']]);
-			$this->sysMessages->addNotice($this->l10n->t('Login link has expired. Please use the forgot password form to request a new one.'));
-			$this->baseUrl->redirect('lostpass');
+			$this->sysMessages->addNotice($this->l10n->t('That sign-in link has expired. We can email you a fresh one below.'));
+			$this->baseUrl->redirect('login/email');
 		}
 
 		return $user;
