@@ -271,6 +271,7 @@ function udp_help_box(): void
 		);
 		DI::page()['footer'] .= Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/help_box.tpl'), [
 			'$items'               => $items,
+			'$is_admin'            => $isAdmin, // "Account & billing" link (Module\Udp\Account → blog.udp.social/account/)
 			'$help_center_url'     => \Friendica\Util\UdpHelpFeed::HELP_CENTER_URL,
 			'$return_path'         => \Friendica\Module\UdpHelp::safeReturnPath((string) DI::args()->getQueryString()),
 			'$form_security_token' => \Friendica\BaseModule::getFormSecurityToken(\Friendica\Module\UdpHelp::FORM_TOKEN),

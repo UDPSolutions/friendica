@@ -52,6 +52,12 @@
 <p><a class="btn btn-default" href="udp/feedback" target="_blank" rel="noopener"><i class="fa fa-comment-o" aria-hidden="true"></i> Leave feedback</a></p>
 {{/if}}
 
+{{if $is_admin}}
+<h3>Your account and billing</h3>
+<p>See your networks, your free trial and payments, and your receipts.</p>
+<p><a class="btn btn-default" href="account" target="_blank" rel="noopener"><i class="fa fa-credit-card" aria-hidden="true"></i> Account &amp; billing</a></p>
+{{/if}}
+
 <h3>Still stuck?</h3>
 {{if $is_admin}}
 

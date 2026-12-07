@@ -29,6 +29,9 @@
 			{{/foreach}}
 		</ul>
 		<p class="udp-help-feedback"><a href="udp/feedback" target="_blank" rel="noopener"><i class="fa fa-comment-o" aria-hidden="true"></i> Leave feedback</a></p>
+		{{if $is_admin}}{{* the node owner is the paying customer; members never see billing *}}
+		<p class="udp-help-feedback udp-help-account"><a href="account" target="_blank" rel="noopener"><i class="fa fa-credit-card" aria-hidden="true"></i> Account &amp; billing</a></p>
+		{{/if}}
 		<p class="udp-help-tour"><a href="udp/welcome"><i class="fa fa-compass" aria-hidden="true"></i> Take the tour</a></p>
 		<div class="udp-help-foot">
 			<a href="help">More help</a>
