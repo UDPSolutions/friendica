@@ -58,8 +58,8 @@
 		</div>
 
 		<div class="checkbox" style="margin-top:1rem;">
-			<label>
-				<input type="checkbox" name="adult_terms" value="1" required>
+			<input type="checkbox" name="adult_terms" id="join-adult-terms" value="1" required>
+			<label for="join-adult-terms">
 				I'm 18 or older, and I agree to the <a href="/tos" target="_blank" rel="noopener">member terms</a>.
 			</label>
 		</div>
