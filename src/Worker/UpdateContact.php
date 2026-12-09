@@ -88,7 +88,8 @@ class UpdateContact
 			return false;
 		}
 
-		if (DI::config()->get('system', 'update_active_contacts') && $contact['local-data']) {
+		// UDP: upstream has this check inverted (it skips the contacts that DO have local data)
+		if (DI::config()->get('system', 'update_active_contacts') && !$contact['local-data']) {
 			DI::logger()->debug('No local data, contact will not be updated', ['id' => $contact_id, 'url' => $contact['url'], 'network' => $contact['network']]);
 			return false;
 		}

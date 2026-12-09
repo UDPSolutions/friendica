@@ -15,6 +15,13 @@ class NodeInfo
 {
 	public static function execute()
 	{
+		// UDP: upstream registers the host at the-federation.info even when nodeinfo is off.
+		// UDP slots are private, so never announce them unless nodeinfo is really enabled.
+		if (empty(DI::config()->get('system', 'nodeinfo'))) {
+			DI::logger()->info('nodeinfo is disabled, not updating or registering');
+			return;
+		}
+
 		DI::logger()->info('start');
 		ModelNodeInfo::update();
 		// Now trying to register
