@@ -1,103 +1,113 @@
 {{*
-  * Admin — Node Metrics
-  * Shows queue depth, local disk, and R2 storage for this slot.
+  * Admin — "Your server at a glance" (route /admin/node-metrics)
+  * Owner-facing: storage against the plan allowance, members, activity.
+  * Worker numbers and raw history only when udp.full_admin is on.
   *}}
 
-<div id="adminpage">
-<h1>{{$title}} - {{$page}}</h1>
-<p class="text-muted">Node: <strong>{{$slot_domain}}</strong>
-{{if $collected_at}} &mdash; last collected {{$collected_at}}{{/if}}</p>
+<div id="adminpage" class="udp-node-metrics">
+<h1>{{$page}}</h1>
+<p class="text-muted">
+	<strong>{{$slot_domain}}</strong>
+	{{if $updated}} &middot; updated {{$updated}}{{/if}}
+</p>
 
-{{if !$latest && !$r2_bytes}}
-<div class="alert alert-info">
-	No metrics collected yet. The global worker will populate this page on its next 10-minute cycle.
+{{if $catching_up}}
+<div class="alert alert-warning">
+	<strong>Catching up.</strong> Your server has {{$queue_depth}} deliveries waiting to go out or come in.
+	This usually clears on its own within the hour. If it doesn't, write to us at support@udp.social.
+</div>
+{{else}}
+<div class="alert alert-success">
+	<strong>Everything is running normally.</strong>
 </div>
 {{/if}}
 
-{{* ── SUMMARY CARDS ────────────────────────────────────────────────────── *}}
-<div class="row" style="margin-bottom:1.5em">
+<div class="row">
 
-	{{* Queue depth *}}
-	<div class="col-sm-3">
+	{{* Storage *}}
+	<div class="col-sm-6">
 		<div class="panel panel-default">
-			<div class="panel-heading"><h4 class="panel-title">Worker Queue</h4></div>
-			<div class="panel-body text-center">
-				<span style="font-size:2.5em; font-weight:bold">{{$queue_depth}}</span>
-				<div class="text-muted" style="font-size:.85em">pending jobs</div>
-				{{if $last_post_at}}
-				<div class="text-muted" style="margin-top:.5em; font-size:.8em">Last post: {{$last_post_at}}</div>
-				{{/if}}
-			</div>
-		</div>
-	</div>
-
-	{{* Local disk *}}
-	<div class="col-sm-3">
-		<div class="panel panel-default">
-			<div class="panel-heading"><h4 class="panel-title">Local Disk (DB + files)</h4></div>
-			<div class="panel-body text-center">
-				<span style="font-size:2em; font-weight:bold">{{$disk_used_fmt}}</span>
-				<div class="text-muted" style="font-size:.85em">DB + html directory</div>
-			</div>
-		</div>
-	</div>
-
-	{{* R2 storage *}}
-	<div class="col-sm-3">
-		<div class="panel panel-default">
-			<div class="panel-heading"><h4 class="panel-title">R2 Storage (uploads)</h4></div>
+			<div class="panel-heading"><h4 class="panel-title">Storage</h4></div>
 			<div class="panel-body">
-				<div class="progress" title="{{$r2_pct}}%">
-					<div class="progress-bar {{if $r2_pct > 85}}progress-bar-danger{{elseif $r2_pct > 65}}progress-bar-warning{{else}}progress-bar-info{{/if}}"
-					     style="width:{{$r2_pct}}%; min-width:2em">
-						{{$r2_pct}}%
-					</div>
+				<p style="font-size:1.6em; font-weight:bold; margin-bottom:.25em">
+					{{$used_fmt}} <small class="text-muted">of {{$plan_fmt}} included</small>
+				</p>
+				<div class="progress" title="{{$storage_pct}}%" style="margin-bottom:.75em">
+					<div class="progress-bar {{if $storage_pct > 85}}progress-bar-danger{{elseif $storage_pct > 65}}progress-bar-warning{{else}}progress-bar-info{{/if}}"
+					     style="width:{{$storage_pct}}%; min-width:.5em"></div>
 				</div>
-				<div class="text-muted text-center" style="font-size:.85em">
-					{{$r2_bytes_fmt}} / {{$r2_quota_fmt}}
-					{{if $r2_updated}}<br><span style="font-size:.9em">updated {{$r2_updated}}</span>{{/if}}
-				</div>
-			</div>
-		</div>
-	</div>
-
-	{{* Worker activity *}}
-	<div class="col-sm-3">
-		<div class="panel panel-default">
-			<div class="panel-heading"><h4 class="panel-title">Worker Activity</h4></div>
-			<div class="panel-body text-center">
 				<table class="table table-condensed" style="margin:0">
 					<tbody>
-						<tr><td class="text-muted text-right" style="font-size:.85em">24 h</td><td style="font-weight:bold">{{$jobs_1d}}</td></tr>
-						<tr><td class="text-muted text-right" style="font-size:.85em">7 d</td><td style="font-weight:bold">{{$jobs_7d}}</td></tr>
-						<tr><td class="text-muted text-right" style="font-size:.85em">30 d</td><td style="font-weight:bold">{{$jobs_30d}}</td></tr>
+						<tr>
+							<td>Posts &amp; conversations</td>
+							<td class="text-right"><strong>{{$db_fmt}}</strong></td>
+						</tr>
+						<tr>
+							<td>Photos &amp; files</td>
+							<td class="text-right">
+								{{if $r2_known}}<strong>{{$r2_fmt}}</strong>{{else}}<span class="text-muted">still being measured</span>{{/if}}
+							</td>
+						</tr>
 					</tbody>
 				</table>
-				<div class="text-muted" style="font-size:.8em; margin-top:.25em">jobs dispatched</div>
+				<p class="text-muted" style="font-size:.85em; margin:.75em 0 0">
+					Posts &amp; conversations includes copies of people and posts from other servers your members follow.
+				</p>
+			</div>
+		</div>
+	</div>
+
+	{{* Members *}}
+	<div class="col-sm-3">
+		<div class="panel panel-default">
+			<div class="panel-heading"><h4 class="panel-title">Members</h4></div>
+			<div class="panel-body text-center">
+				<span style="font-size:2.2em; font-weight:bold">{{$members_total}}</span>
+				<table class="table table-condensed" style="margin:.5em 0 0; text-align:left">
+					<tbody>
+						<tr><td class="text-muted">Active this week</td><td class="text-right"><strong>{{$active_7d}}</strong></td></tr>
+						<tr><td class="text-muted">Active this month</td><td class="text-right"><strong>{{$active_30d}}</strong></td></tr>
+						<tr><td class="text-muted">Joined this month</td><td class="text-right"><strong>{{$new_30d}}</strong></td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	{{* Activity *}}
+	<div class="col-sm-3">
+		<div class="panel panel-default">
+			<div class="panel-heading"><h4 class="panel-title">Activity</h4></div>
+			<div class="panel-body text-center">
+				<span style="font-size:2.2em; font-weight:bold">{{$posts_7d}}</span>
+				<div class="text-muted">{{if $posts_7d == 1}}post{{else}}posts{{/if}} this week</div>
+				<div class="text-muted" style="margin-top:.75em; font-size:.9em">
+					Last post: {{if $last_post}}{{$last_post}}{{else}}none yet{{/if}}
+				</div>
 			</div>
 		</div>
 	</div>
 
 </div>{{* /row *}}
 
-{{* ── HISTORY TABLE ────────────────────────────────────────────────────── *}}
+{{* ── UDP staff only (udp.full_admin) ─────────────────────────────────── *}}
+{{if $full_admin}}
+<h3>Worker details <small class="text-muted">UDP staff view</small></h3>
+<p class="text-muted" style="font-size:.9em">
+	Queue now: {{$queue_depth}} &middot;
+	jobs dispatched 24 h / 7 d / 30 d: {{$jobs['1d']}} / {{$jobs['7d']}} / {{$jobs['30d']}} &middot;
+	R2 counter: {{$r2_counter_fmt}} ({{if $r2_measured_at}}measured {{$r2_measured_at}}{{else}}not yet reconciled{{/if}})
+</p>
 {{if $history}}
-<h3>Recent history <small class="text-muted">(30 days)</small></h3>
 <table class="table table-condensed table-striped">
 	<thead>
-		<tr>
-			<th>Time</th>
-			<th>Bin</th>
-			<th>Queue depth</th>
-			<th>Jobs dispatched</th>
-			<th>Local disk used</th>
-		</tr>
+		<tr><th>Time (UTC)</th><th>Bin</th><th>Queue</th><th>Jobs</th><th>Disk (old metric)</th></tr>
 	</thead>
 	<tbody>
 	{{foreach $history as $row}}
 	<tr>
 		<td><small>{{$row.collected_at}}</small></td>
-		<td><span class="label label-default">{{$row.bin_size}}</span></td>
+		<td><small>{{$row.bin_size}}</small></td>
 		<td>{{$row.queue_depth}}</td>
 		<td>{{$row.jobs_dispatched}}</td>
 		<td><small>{{$row.disk_local_used_fmt}}</small></td>
@@ -105,6 +115,7 @@
 	{{/foreach}}
 	</tbody>
 </table>
+{{/if}}
 {{/if}}
 
 </div>{{* /adminpage *}}
