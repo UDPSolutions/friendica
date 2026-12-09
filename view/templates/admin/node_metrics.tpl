@@ -4,6 +4,12 @@
   * Worker numbers and raw history only when udp.full_admin is on.
   *}}
 
+<style>
+	/* The theme breaks table text mid-word in narrow cells ("conversati-ons"). Wrap whole words. */
+	.udp-node-metrics td { word-break: normal; overflow-wrap: normal; hyphens: none; }
+	.udp-node-metrics td.text-right { white-space: nowrap; padding-left: 1em; }
+	.udp-node-metrics td.text-right .text-muted { white-space: normal; }
+</style>
 <div id="adminpage" class="udp-node-metrics">
 <h1>{{$page}}</h1>
 <p class="text-muted">
