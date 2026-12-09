@@ -57,7 +57,7 @@
 					</tbody>
 				</table>
 				<p class="text-muted" style="font-size:.85em; margin:.75em 0 0">
-					Posts &amp; conversations includes copies of people and posts from other servers your members follow.
+					Both include copies from other servers your members follow, such as their posts and profile pictures.
 				</p>
 			</div>
 		</div>
