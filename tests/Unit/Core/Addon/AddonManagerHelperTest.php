@@ -494,6 +494,54 @@ class AddonManagerHelperTest extends TestCase
 		$this->assertSame([], $addonManagerHelper->getEnabledAddons());
 	}
 
+	public function testReloadAddonsReinstallsAddonThatRefusesToUninstall(): void
+	{
+		// We need a unique name for the addon to avoid conflicts
+		// with other tests that may define the same install function.
+		$addonName = __FUNCTION__;
+
+		$root = vfsStream::setup(__FUNCTION__ . '_addons', 0777, [
+			$addonName => [
+				$addonName . '.php' => <<<PHP
+					<?php
+					function {$addonName}_uninstall()
+					{
+						throw new \Exception("Addon is in use");
+					}
+					PHP,
+			]
+		]);
+
+		$root->getChild($addonName . '/' . $addonName . '.php')->lastModified(1234567890);
+
+		$config = $this->createMock(IManageConfigValues::class);
+		$config->method('get')->willReturn([
+			$addonName => [
+				'last_update' => 0,
+				'admin'       => false,
+			],
+		]);
+		$config->expects($this->once())->method('delete')->with('addons', $addonName);
+		$config->expects($this->once())->method('set')->with('addons', $addonName, [
+			'last_update' => 1234567890,
+			'admin'       => false,
+		]);
+
+		$addonManagerHelper = new AddonManagerHelper(
+			$root->url(),
+			$this->createStub(Database::class),
+			$config,
+			$this->createStub(ICanCache::class),
+			$this->createStub(LoggerInterface::class),
+			$this->createStub(Profiler::class)
+		);
+
+		$addonManagerHelper->loadAddons();
+		$addonManagerHelper->reloadAddons();
+
+		$this->assertSame([$addonName], $addonManagerHelper->getEnabledAddons());
+	}
+
 	public function testReloadAddonsInstallsAddon(): void
 	{
 		// We need a unique name for the addon to avoid conflicts

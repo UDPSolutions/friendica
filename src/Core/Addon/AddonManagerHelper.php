@@ -229,7 +229,15 @@ final class AddonManagerHelper implements AddonHelper
 
 			$this->logger->debug("Addon {addon}: {action}", ['action' => 'reload', 'addon' => $addonId]);
 
-			$this->uninstallAddon($addonId);
+			// UDP: an addon may refuse to uninstall, e.g. s3_storage while S3 is the active storage.
+			// By then its "enabled" entry is already deleted, so always go on to the install,
+			// which restores the entry and records the new file time.
+			try {
+				$this->uninstallAddon($addonId);
+			} catch (\Throwable $e) {
+				$this->logger->warning('Addon could not be uninstalled for reload, reinstalling over it', ['addon' => $addonId, 'exception' => $e]);
+			}
+
 			$this->installAddon($addonId);
 		}
 	}
