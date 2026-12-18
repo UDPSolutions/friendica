@@ -123,7 +123,8 @@ class Post
 				break;
 
 			case Item::PUBLIC:
-				$output = DI::l10n()->t('Public Message');
+				// UDP: "Your neighborhood" where that is what it means; stock text was "Public Message"
+				$output = \Friendica\UDP\AudienceLabel::forAuthor((string) ($item['author-link'] ?? ''));
 				break;
 
 			case Item::UNLISTED:
