@@ -32,6 +32,11 @@ class Mail
 	 */
 	public static function insert(array $msg, bool $notification = true)
 	{
+		// UDP: incoming message while "Take a break" is on. The sender isn't told.
+		if ($notification && \Friendica\UDP\Federation\PersonBreak::between((int) $msg['uid'], $msg['from-url'] ?? '')) {
+			return false;
+		}
+
 		if (!isset($msg['reply'])) {
 			$msg['reply'] = DBA::exists('mail', ['parent-uri' => $msg['parent-uri']]);
 		}
@@ -133,6 +138,12 @@ class Mail
 		}
 
 		$contact = $contacts[$contactIndex];
+
+		// UDP: the member started this break, so say why the message doesn't go out.
+		$recipientUrl = DBA::selectFirst('contact', ['url'], ['id' => $contact['id']])['url'] ?? '';
+		if (\Friendica\UDP\Federation\PersonBreak::isOn($sender_uid, $recipientUrl)) {
+			return -5;
+		}
 
 		Photo::setPermissionFromBody($body, $sender_uid, $me['id'], '<' . $contact['id'] . '>', '', '', '');
 

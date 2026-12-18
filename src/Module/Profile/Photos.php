@@ -273,14 +273,17 @@ class Photos extends \Friendica\Module\BaseProfile
 	{
 		parent::content($request);
 
-		if ($this->config->get('system', 'block_public') && !$this->session->isAuthenticated()) {
+		// UDP: who may look in, including people on connected nodes and "Take a break".
+		$mayView = \Friendica\UDP\Federation\PersonAccess::mayView($this->owner);
+
+		if ($this->config->get('system', 'block_public') && !$mayView) {
 			throw new HttpException\ForbiddenException($this->t('Public access denied.'));
 		}
 
 		$owner_uid = $this->owner['uid'];
 		$is_owner  = $this->session->getLocalUserId() == $owner_uid;
 
-		if (($this->owner['hidewall'] || $this->config->get('udp', 'gateway_enabled', true)) && !$this->session->isAuthenticated()) {
+		if (($this->owner['hidewall'] || $this->config->get('udp', 'gateway_enabled', true)) && !$mayView) {
 			$this->baseUrl->redirect('profile/' . $this->owner['nickname'] . '/restricted');
 		}
 

@@ -232,7 +232,7 @@ class Profile
 			require_once $theme_info_file;
 		}
 
-		$block = (DI::config()->get('system', 'block_public') && !DI::userSession()->isAuthenticated());
+		$block = (DI::config()->get('system', 'block_public') && !DI::userSession()->isAuthenticated() && !\Friendica\UDP\Federation\PersonAccess::visitorMayView($profile));
 
 		/**
 		 * @todo

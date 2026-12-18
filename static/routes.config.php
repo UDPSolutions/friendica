@@ -392,7 +392,7 @@ return [
 		'[/]'          => [Module\Contact::class,                [R::GET]],
 		'/{id:\d+}[/]' => [Module\Contact\Profile::class,        [R::GET, R::POST]],
 
-		'/{id:\d+}/{action:block|ignore|collapse|update|updateprofile|fetchoutbox}' => [Module\Contact\Profile::class,        [R::GET]],
+		'/{id:\d+}/{action:block|break|ignore|collapse|update|updateprofile|fetchoutbox}' => [Module\Contact\Profile::class,        [R::GET]],
 
 		'/{id:\d+}/advanced'          => [Module\Contact\Advanced::class,       [R::GET, R::POST]],
 		'/{id:\d+}/conversations'     => [Module\Contact\Conversations::class,  [R::GET]],
@@ -679,6 +679,7 @@ return [
 
 	'/udp/directory'               => [Module\Udp\DirectoryEndpoint::class, [R::GET]],  // UDP: inter-node directory API
 	'/udp/pair'                    => [Module\Udp\PairEndpoint::class,     [R::POST]], // UDP: inter-node pairing handshake
+	'/udp/person-access'           => [Module\Udp\PersonAccessEndpoint::class, [R::POST]], // UDP: a paired node's list of paused members
 	'/udp/pair-invite/{token}'     => [Module\Udp\PairInvite::class,      [R::GET]],           // UDP: public landing page for emailed pairing invitations
 	'/udp/pair-request'            => [Module\Udp\PairRequest::class,      [R::POST]],          // UDP: public endpoint — receives server-to-server pairing requests
 	'/udp/join-request/{token}'    => [Module\Udp\JoinRequest::class,      [R::GET, R::POST]],  // UDP: join request landing page (public)

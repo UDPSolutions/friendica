@@ -1005,7 +1005,7 @@ class Conversation
 
 		$authors = array_unique($authors);
 
-		$blocks    = [];
+		$blocks    = \Friendica\UDP\Federation\PersonBreak::contactIds($uid); // UDP: "Take a break" hides like a block
 		$ignores   = [];
 		$collapses = [];
 		if (!empty($authors)) {

@@ -53,6 +53,7 @@
 	{{if $paired_nodes}}
 	<div class="well" style="margin-bottom:1.5em;">
 		<h4 style="margin-top:0;">Connected nodes</h4>
+		<p class="text-muted"><strong>Changes here affect everyone on your server.</strong></p>
 		<table class="table table-condensed" style="margin:0;">
 			<thead>
 				<tr>
@@ -68,12 +69,13 @@
 				<td><a href="https://{{$node.allowed_domain}}" target="_blank" rel="noopener">{{$node.allowed_domain}}</a></td>
 				<td><span class="label label-{{if $node.source == 'peer'}}success{{else}}info{{/if}}">{{$node.source}}</span></td>
 				<td><small class="text-muted">{{$node.created_at}}</small></td>
-				<td>
-					<form action="{{$baseurl}}/admin/node-pair/remove" method="post" style="margin:0;">
+				<td style="white-space:nowrap;">
+					<a href="{{$baseurl}}/admin/node-pair/people?domain={{$node.allowed_domain|escape:'url'}}" class="btn btn-default btn-xs">People</a>
+					<form action="{{$baseurl}}/admin/node-pair/remove" method="post" style="display:inline; margin:0;">
 						<input type="hidden" name="form_security_token" value="{{$form_security_token_remove}}">
 						<input type="hidden" name="domain" value="{{$node.allowed_domain}}">
 						<button type="submit" class="btn btn-danger btn-xs"
-						        onclick="return confirm('Remove {{$node.allowed_domain}} from your network?')">Remove</button>
+						        onclick="return confirm('Disconnect {{$node.allowed_domain}} for EVERYONE on your server?\n\nAll your members will lose contact with everyone there.')">Disconnect</button>
 					</form>
 				</td>
 			</tr>

@@ -35,6 +35,7 @@
 							<li class="divider"></li>
 							{{/if}}
 							<li><a role="menuitem" href="{{$contact_actions.block.url}}" title="{{$contact_actions.block.title}}">{{$contact_actions.block.label}}</a></li>
+							{{if $contact_actions.break}}<li><a role="menuitem" href="{{$contact_actions.break.url}}" title="{{$contact_actions.break.title}}" {{if $contact_actions.break.confirm}}data-confirm="{{$contact_actions.break.confirm}}" onclick="return confirm(this.dataset.confirm);"{{/if}}>{{$contact_actions.break.label}}</a></li>{{/if}}
 							<li><a role="menuitem" href="{{$contact_actions.ignore.url}}" title="{{$contact_actions.ignore.title}}">{{$contact_actions.ignore.label}}</a></li>
 							<li><a role="menuitem" href="{{$contact_actions.collapse.url}}" title="{{$contact_actions.collapse.title}}">{{$contact_actions.collapse.label}}</a></li>
 							{{if $contact_actions.revoke_follow.url}}<li><button role="menuitem" type="button" class="btn-link" title="{{$contact_actions.revoke_follow.title}}" onclick="addToModal('{{$contact_actions.revoke_follow.url}}');">{{$contact_actions.revoke_follow.label}}</button></li>{{/if}}
@@ -43,6 +44,15 @@
 				</ul>
 				<div class="clear"></div>
 
+
+				{{* UDP: personal break, and the admin's pause, which the member can't change *}}
+				{{if $udp_admin_paused}}<div class="alert alert-warning">{{$udp_admin_paused}}</div>{{/if}}
+				{{if $contact_actions.break.active}}
+				<div class="alert alert-info">
+					{{$contact_actions.break.active}}
+					<a href="{{$contact_actions.break.url}}" class="btn btn-default btn-sm">{{$contact_actions.break.label}}</a>
+				</div>
+				{{/if}}
 
 				<div id="contact-edit-status-wrapper">
 					<span id="contact-edit-contact-status">{{$contact_status}}</span>

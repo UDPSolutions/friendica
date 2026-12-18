@@ -96,6 +96,12 @@ class UdpFeed extends Network
 			$uid,
 		]);
 
+		// "Take a break", whoever started it. Network posts are filtered in Conversation.
+		$onBreak = \Friendica\UDP\Federation\PersonBreak::contactIds((int) $uid);
+		if ($onBreak) {
+			$condition = DBA::mergeConditions($condition, ['NOT `owner-id` IN (' . implode(',', $onBreak) . ')']);
+		}
+
 		// Group Circle posts must not appear on the general feed.
 		$condition = DBA::mergeConditions($condition, [
 			"`uri-id` NOT IN (SELECT `uri-id` FROM `udp-group-post`)",

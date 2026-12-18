@@ -3349,6 +3349,11 @@ class Contact
 			return false;
 		}
 
+		// UDP: no new requests while "Take a break" is on
+		if (\Friendica\UDP\Federation\PersonBreak::between((int) $importer['uid'], $pub_contact['url'])) {
+			return false;
+		}
+
 		$url     = ($datarray['author-link'] ?? '') ?: $pub_contact['url'];
 		$name    = $pub_contact['name'];
 		$photo   = ($pub_contact['avatar'] ?? '') ?: $pub_contact["photo"];
@@ -3734,6 +3739,11 @@ class Contact
 		}
 
 		if (!empty($contact['network']) && $contact['network'] != Protocol::DFRN) {
+			// UDP: people on paired nodes are stored as ActivityPub contacts, but their node
+			// supports visitor sign-in, and needs it before it shows a profile.
+			if ($contact['network'] == Protocol::ACTIVITYPUB && \Friendica\UDP\Federation\PersonAccess::isPairedUrl($contact['url'])) {
+				return \Friendica\UDP\Federation\PersonAccess::signedInLink($contact['url'], $destination);
+			}
 			return $destination;
 		}
 

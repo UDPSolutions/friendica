@@ -27,6 +27,7 @@ use Friendica\Network\HTTPException\ForbiddenException;
 use Friendica\Network\Probe;
 use Friendica\Security\OpenWebAuth;
 use Friendica\UDP\JoinInvite;
+use Friendica\UDP\Federation\PersonAccess;
 use Friendica\UDP\PairingRequest;
 use Friendica\Util\Profiler;
 use Friendica\Util\Strings;
@@ -247,6 +248,11 @@ class Follow extends BaseModule
 				));
 				$this->baseUrl->redirect($returnPath);
 			}
+		}
+
+		if (PersonAccess::isPaused($cachedContact['url'] ?? $url)) {
+			$this->sysMessages->addNotice($this->t('Your admin has paused contact with this person.'));
+			$this->baseUrl->redirect($returnPath);
 		}
 
 		$result = Contact::createFromProbeForUser($this->session->getLocalUserId(), $url);
