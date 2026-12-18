@@ -102,20 +102,22 @@ class UdpFeed extends Network
 		]);
 
 		// Apply the same cursor constraints the network feed uses for pagination.
-		// Use 'received' as the sort/cursor field for community items (origin posts
-		// don't go through the network-thread-view so 'commented' is unavailable there;
-		// 'received' == 'created' == 'commented' for wall-origin posts anyway).
+		// The cursor holds a value of the active sort field, so it must be compared with that
+		// same field. They differ as soon as a post has a comment ('commented' > 'received'):
+		// comparing with another field returns the last post again on every scroll request.
+		$field    = in_array($this->order, ['received', 'created'], true) ? $this->order : 'commented';
+		$rowField = $field === 'created' ? 'effective_created' : $field;
+
 		if (isset($this->maxId)) {
-			$condition = DBA::mergeConditions($condition, ["`received` < ?", $this->maxId]);
+			$condition = DBA::mergeConditions($condition, ["`$field` < ?", $this->maxId]);
 		}
 		if (isset($this->minId)) {
-			$condition = DBA::mergeConditions($condition, ["`received` > ?", $this->minId]);
+			$condition = DBA::mergeConditions($condition, ["`$field` > ?", $this->minId]);
 		}
 
 		// post-thread-origin-view exposes 'received', 'created', 'commented' but not
-		// 'effective_created'.  For origin posts received==created==commented so we
-		// synthesise the missing fields after fetching.
-		$params = ['order' => ['received' => true], 'limit' => $savedLimit * 2];
+		// 'effective_created', so we synthesise it after fetching.
+		$params = ['order' => [$field => true], 'limit' => $savedLimit * 2];
 		$result = Post::selectOriginThread(['uri-id', 'received', 'commented', 'created'], $condition, $params);
 		while ($row = $this->database->fetch($result)) {
 			if (!isset($merged[$row['uri-id']])) {
@@ -127,8 +129,9 @@ class UdpFeed extends Network
 		}
 		$this->database->close($result);
 
-		// Unified sort: newest first by received timestamp, preserving uri-id keys.
-		uasort($merged, fn($a, $b) => strcmp($b['received'] ?? '', $a['received'] ?? ''));
+		// Unified sort: newest first by the cursor field, preserving uri-id keys. Trimming by any
+		// other field would drop posts that the next page's cursor then skips.
+		uasort($merged, fn($a, $b) => strcmp($b[$rowField] ?? '', $a[$rowField] ?? ''));
 
 		// Trim to one page while keeping uri-id as the array key (BoundariesPager uses
 		// array_key_first/last to find the first and last item, not numeric offsets).

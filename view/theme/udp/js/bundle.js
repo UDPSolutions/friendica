@@ -1541,8 +1541,13 @@ function loadScrollContent() {
 	})
 	.done(function(data) {
 		$("#scroll-loader").hide();
-		if ($(data).length > 0) {
-			$(data).insertBefore('#conversation-end');
+		var $data = $(data);
+		// UDP: never add a thread that is already on the page
+		$data.find('.tread-wrapper[id]').filter(function() {
+			return document.getElementById(this.id) !== null;
+		}).remove();
+		if ($data.length > 0) {
+			$data.insertBefore('#conversation-end');
 		} else {
 			$("#scroll-end").fadeIn('normal');
 		}
