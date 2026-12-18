@@ -12,6 +12,7 @@ use Friendica\DI;
 use Friendica\Model\Register;
 use Friendica\Network\HTTPException;
 use Friendica\UDP\PairingRequest;
+use Friendica\UDP\PendingFollow;
 
 /**
  * Lets any logged-in user request that a friend be invited to this node.
@@ -58,19 +59,17 @@ class MemberInvite extends BaseModule
 	/**
 	 * Flow B: user typed a Fediverse handle (@user@other-node.tld).
 	 * If the remote node is already paired, tell the user to search directly.
-	 * Otherwise email this node's admin to initiate node pairing.
+	 * Otherwise email this node's admin to initiate node pairing, and save the friend
+	 * request so it goes out once the nodes are paired.
 	 */
 	private function handleFlowB(string $contact, string $note): void
 	{
-		$handle = ltrim($contact, '@');
-		$parts  = explode('@', $handle, 2);
+		[$nick, $remoteDomain] = PairingRequest::parseTarget($contact) ?? ['', ''];
 
-		if (count($parts) !== 2 || empty($parts[0]) || empty($parts[1])) {
+		if ($nick === '') {
 			DI::sysmsg()->addNotice(DI::l10n()->t('Please enter a full Fediverse handle, e.g. @username@server.tld'));
 			DI::baseUrl()->redirect('udp/member-invite');
 		}
-
-		$remoteDomain = strtolower(trim($parts[1]));
 
 		$allowedRaw    = DI::config()->get('system', 'allowed_sites') ?? '';
 		$pairedDomains = array_filter(array_map('trim', explode(',', $allowedRaw)));
@@ -100,7 +99,7 @@ class MemberInvite extends BaseModule
 		}
 
 		$token   = bin2hex(random_bytes(24));
-		$expires = time() + 86400 * 3;
+		$expires = time() + 86400 * 7;
 
 		DI::config()->set('udp_member_pair', $token, json_encode([
 			'requester_uid'   => $uid,
@@ -125,7 +124,7 @@ class MemberInvite extends BaseModule
 			$note ? "\n\nNote from member: " . $note : '',
 		);
 		$body = DI::l10n()->t(
-			"Send a pairing request (expires in 3 days):\n  %s",
+			"Send a pairing request (expires in 7 days):\n  %s",
 			$approveUrl,
 		);
 
@@ -134,7 +133,9 @@ class MemberInvite extends BaseModule
 			DI::baseUrl()->redirect('udp/member-invite');
 		}
 
-		DI::sysmsg()->addInfo(DI::l10n()->t('Your request has been sent to the community admin. They\'ll reach out to that node so you can connect.'));
+		PendingFollow::remember($uid, $contact);
+
+		DI::sysmsg()->addInfo(DI::l10n()->t('Your request has been sent to the community admin. We\'ll send your friend request to %s once the two communities are connected.', $contact));
 		DI::baseUrl()->redirect('udp/member-invite');
 	}
 
@@ -166,7 +167,7 @@ class MemberInvite extends BaseModule
 		}
 
 		$token   = bin2hex(random_bytes(24));
-		$expires = time() + 86400 * 3;
+		$expires = time() + 86400 * 7;
 
 		DI::config()->set('udp_member_invite', $token, json_encode([
 			'requester_uid'   => $uid,
@@ -189,7 +190,7 @@ class MemberInvite extends BaseModule
 			$note ? "\n\n  Note: " . $note : '',
 		);
 		$body = DI::l10n()->t(
-			"Approve and send the invitation (expires in 3 days):\n  %s",
+			"Approve and send the invitation (expires in 7 days):\n  %s",
 			$approveUrl,
 		);
 

@@ -38,7 +38,7 @@
 	{{* ── Request by handle ─────────────────────────────────────────── *}}
 	<div class="well" style="margin-bottom:1.5em;">
 		<h4 style="margin-top:0;">Connect with someone on another node</h4>
-		<p class="text-muted" style="margin-bottom:.75em;">Enter their handle and we'll send their admin a pairing request. Once it's accepted, people on both nodes can follow each other.</p>
+		<p class="text-muted" style="margin-bottom:.75em;">Enter their handle and we'll send their admin a pairing request. Once it's accepted, we'll send your friend request, and people on both nodes can follow each other.</p>
 		<form action="{{$baseurl}}/admin/node-pair/request" method="post" style="display:flex; gap:.5em; align-items:flex-end; flex-wrap:wrap;">
 			<input type="hidden" name="form_security_token" value="{{$form_security_token_request}}">
 			<div class="form-group" style="margin:0; flex:1; min-width:200px;">
@@ -138,7 +138,7 @@
 
 {{elseif $action == "generate"}}
 	{{* ── Generate: Admin B shows QR + copy text ─────────────────────── *}}
-	<p>Show this QR code to the other admin, or send them the token text. The token expires in 24 hours and can only be used once.</p>
+	<p>Show this QR code to the other admin, or send them the token text. The token expires in 7 days and can only be used once.</p>
 
 	<div style="margin:1.5em 0; display:flex; gap:2em; flex-wrap:wrap; align-items:flex-start;">
 		<div>

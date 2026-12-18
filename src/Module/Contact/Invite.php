@@ -8,6 +8,7 @@ namespace Friendica\Module\Contact;
 
 use Friendica\BaseModule;
 use Friendica\DI;
+use Friendica\UDP\PairingRequest;
 use Friendica\Network\HTTPException;
 
 /**
@@ -38,11 +39,7 @@ class Invite extends BaseModule
 			DI::baseUrl()->redirect('contact');
 		}
 
-		$token = bin2hex(random_bytes(24));
-		DI::config()->set('udp_pair', $token, json_encode([
-			'domain'     => DI::baseUrl()->getHost(),
-			'expires_at' => time() + 86400,
-		]));
+		$token = PairingRequest::createToken();
 
 		$payload    = ['d' => DI::baseUrl()->getHost(), 't' => $token];
 		$payloadStr = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
@@ -51,7 +48,7 @@ class Invite extends BaseModule
 
 		$subject  = DI::l10n()->t('%s wants to connect with you', $sitename);
 		$preamble = DI::l10n()->t(
-			"Someone on %s would like to connect their community with yours.\n\nView the pairing QR code here (valid 24 hours):\n%s\n\nOr paste this token at your node's Admin → Node Pairing → Scan / paste token:\n\n%s",
+			"Someone on %s would like to connect their community with yours.\n\nView the pairing QR code here (valid 7 days):\n%s\n\nOr paste this token at your node's Admin → Node Pairing → Scan / paste token:\n\n%s",
 			$sitename,
 			$inviteUrl,
 			$payloadStr

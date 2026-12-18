@@ -17,6 +17,7 @@ use Friendica\Module\BaseAdmin;
 use Friendica\Network\HTTPClient\Client\HttpClientAccept;
 use Friendica\Network\HTTPClient\Client\HttpClientRequest;
 use Friendica\UDP\PairingRequest;
+use Friendica\UDP\PendingFollow;
 
 /**
  * Admin UI for pairing two UDP Social nodes.
@@ -38,11 +39,7 @@ class NodePair extends BaseAdmin
 		if ($action === 'generate') {
 			self::checkFormSecurityTokenRedirectOnError('/admin/node-pair/generate', 'admin_node_pair_generate');
 
-			$token = bin2hex(random_bytes(24)); // 48 hex chars — fits config.k (varbinary(50))
-			DI::config()->set('udp_pair', $token, json_encode([
-				'domain'     => DI::baseUrl()->getHost(),
-				'expires_at' => time() + 86400,
-			]));
+			$token = PairingRequest::createToken();
 
 			$recipientEmail = trim($request['email'] ?? '');
 			if ($recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
@@ -53,7 +50,7 @@ class NodePair extends BaseAdmin
 
 				$subject  = DI::l10n()->t('%s wants to pair nodes with you', $sitename);
 				$preamble = DI::l10n()->t(
-					"%s would like to pair their node with yours.\n\nView the pairing QR code here (valid 24 hours):\n%s\n\nOr paste this token at your node's Admin → Node Pairing → Scan / paste token:\n\n%s",
+					"%s would like to pair their node with yours.\n\nView the pairing QR code here (valid 7 days):\n%s\n\nOr paste this token at your node's Admin → Node Pairing → Scan / paste token:\n\n%s",
 					$sitename,
 					$inviteUrl,
 					$payloadStr
@@ -93,14 +90,24 @@ class NodePair extends BaseAdmin
 				DI::baseUrl()->redirect($return);
 			}
 
-			$me    = User::getById(DI::userSession()->getLocalUserId(), ['nickname']);
+			if (PairingRequest::isPaired($domain)) {
+				DI::sysmsg()->addInfo(DI::l10n()->t('Your community is already connected to %s.', $domain));
+				DI::baseUrl()->redirect($nick ? 'contact/follow?url=' . urlencode($nick . '@' . $domain) : 'admin/node-pair');
+			}
+
+			$uid   = DI::userSession()->getLocalUserId();
+			$me    = User::getById($uid, ['nickname']);
 			$error = PairingRequest::send($domain, $me['nickname'] ?? '', $nick ? '@' . $nick . '@' . $domain : '');
 			if ($error !== null) {
 				DI::sysmsg()->addNotice($error);
 				DI::baseUrl()->redirect($return);
 			}
 
-			DI::sysmsg()->addInfo(DI::l10n()->t('Pairing request sent to %s. You can connect once their admin accepts it.', $domain));
+			if ($nick && PendingFollow::remember($uid, $nick . '@' . $domain)) {
+				DI::sysmsg()->addInfo(DI::l10n()->t('Pairing request sent to %s. We\'ll send your friend request to %s once their admin accepts it.', $domain, '@' . $nick . '@' . $domain));
+			} else {
+				DI::sysmsg()->addInfo(DI::l10n()->t('Pairing request sent to %s. You can connect once their admin accepts it.', $domain));
+			}
 			DI::baseUrl()->redirect('admin/node-pair');
 		}
 
@@ -136,7 +143,7 @@ class NodePair extends BaseAdmin
 			}
 
 			if (!$result->isSuccess() || empty($response['success'])) {
-				DI::sysmsg()->addNotice(DI::l10n()->t('Could not reach %s or the token was rejected. Make sure the token has not expired (24 h limit).', $remote_domain));
+				DI::sysmsg()->addNotice(DI::l10n()->t('Could not reach %s or the token was rejected. Make sure the token has not expired (7 day limit).', $remote_domain));
 				DI::baseUrl()->redirect('admin/node-pair/accept');
 			}
 
@@ -151,6 +158,8 @@ class NodePair extends BaseAdmin
 			if ($secret && preg_match('/^[0-9a-f]{64}$/', $secret)) {
 				DI::config()->set('udp_shared_secret', $remote_domain, $secret);
 			}
+
+			PendingFollow::release($remote_domain);
 
 			DI::sysmsg()->addInfo(DI::l10n()->t('Successfully paired with %s! Posts from that node will now appear in your feeds.', $remote_domain));
 			DI::baseUrl()->redirect('admin/node-pair');
@@ -205,12 +214,7 @@ class NodePair extends BaseAdmin
 			)));
 
 			// Generate a multi-use token so each existing admin can accept independently
-			$token = bin2hex(random_bytes(24));
-			DI::config()->set('udp_pair', $token, json_encode([
-				'domain'     => $local_host,
-				'expires_at' => time() + 86400,
-				'multi_use'  => true,
-			]));
+			$token = PairingRequest::createToken(['multi_use' => true]);
 
 			$added   = [];
 			$invalid = [];

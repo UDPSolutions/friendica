@@ -56,6 +56,19 @@ class MemberPairApprove extends BaseAdmin
 			throw new HTTPException\BadRequestException();
 		}
 
+		// Several members can ask for the same node; their friend requests are saved separately.
+		if (PairingRequest::isPaired($targetDomain)) {
+			DI::config()->delete('udp_member_pair', $token);
+			DI::sysmsg()->addInfo(DI::l10n()->t('Your community is already connected to %s.', $targetDomain));
+			DI::baseUrl()->redirect('admin/node-pair');
+		}
+
+		if (PairingRequest::isWaiting($targetDomain)) {
+			DI::config()->delete('udp_member_pair', $token);
+			DI::sysmsg()->addInfo(DI::l10n()->t('A pairing request is already waiting for %s\'s admin. If they missed it, you can send it again below.', $targetDomain));
+			DI::baseUrl()->redirect('admin/node-pair?handle=' . urlencode($targetDomain));
+		}
+
 		$error = PairingRequest::send($targetDomain, $data['requester_nick'] ?? '', $data['target_handle'] ?? '');
 		if ($error !== null) {
 			DI::sysmsg()->addNotice($error);
@@ -65,7 +78,7 @@ class MemberPairApprove extends BaseAdmin
 		DI::config()->delete('udp_member_pair', $token);
 
 		DI::sysmsg()->addInfo(DI::l10n()->t(
-			'Pairing request sent to %s. You can connect once their admin accepts it.',
+			'Pairing request sent to %s. We\'ll send the friend request once their admin accepts it.',
 			$targetDomain
 		));
 		DI::baseUrl()->redirect('admin/node-pair');

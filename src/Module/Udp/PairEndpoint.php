@@ -8,6 +8,7 @@ namespace Friendica\Module\Udp;
 
 use Friendica\BaseModule;
 use Friendica\DI;
+use Friendica\UDP\PendingFollow;
 use Friendica\Util\Network;
 
 /**
@@ -71,6 +72,8 @@ class PairEndpoint extends BaseModule
 		// Generate a shared secret for HMAC-signed inter-node requests
 		$secret = bin2hex(random_bytes(32));
 		DI::config()->set('udp_shared_secret', $requesting_domain, $secret);
+
+		PendingFollow::release($requesting_domain);
 
 		$this->jsonExit(['success' => true, 'domain' => DI::baseUrl()->getHost(), 'secret' => $secret]);
 	}
