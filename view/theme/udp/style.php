@@ -813,6 +813,53 @@ body.udp-help-on #back-to-top { bottom: 72px; }
 	.udp-spot-ring { animation: none; }
 }
 
+/* ---- "What's this?" point-and-ask (udp/whats_this.tpl) ----
+   Above the spotlight (2100) and the mobile menu/compose sheets (2000). */
+.udp-help-wt { margin: 0 0 8px; text-align: center; }
+#udp-wt [hidden], #udp-wt[hidden] { display: none !important; }
+.udp-wt-shield { position: fixed; inset: 0; z-index: 2200; cursor: help; }
+.udp-wt-ring {
+	position: fixed;
+	z-index: 2201;
+	border-radius: 8px;
+	box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e07b00;
+	pointer-events: none;
+}
+.udp-wt-bar, .udp-wt-note, .udp-wt-card {
+	position: fixed;
+	box-sizing: border-box;
+	background: #fff;
+	color: #222;
+	border-radius: 10px;
+	box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+	line-height: 1.4;
+}
+.udp-wt-bar {
+	z-index: 2202;
+	left: 50%;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	max-width: calc(100vw - 24px);
+	padding: 8px 8px 8px 16px;
+	border: 2px solid #e07b00;
+	font-weight: 600;
+}
+.udp-wt-note { z-index: 2203; width: 220px; padding: 10px 12px; border: 2px solid #e07b00; pointer-events: none; }
+.udp-wt-card { z-index: 2204; width: min(320px, calc(100vw - 24px)); padding: 14px 16px; }
+.udp-wt-card h4 { margin: 0 0 6px; color: #222; font-weight: 700; outline: none; }
+.udp-wt-card p { margin: 0 0 10px; }
+.udp-wt-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.udp-wt-actions { display: flex; justify-content: space-between; gap: 12px; }
+@media (max-width: 767px) {
+	/* Clear the bottom nav, so its buttons can be asked about */
+	.udp-wt-bar { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); white-space: nowrap; }
+	.udp-wt-bar .btn, .udp-wt-actions .btn { min-height: 40px; }
+}
+.udp-wt-bar.udp-wt-bar-top { top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; }
+
 @media print {
 	#udp-help { display: none; }
 }

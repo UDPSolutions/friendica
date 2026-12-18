@@ -11,6 +11,8 @@
 			<strong id="udp-help-title">Help</strong>
 			<button type="button" class="udp-help-close" aria-label="Close help">&times;</button>
 		</div>
+		<p class="udp-help-wt"><button type="button" class="btn btn-default btn-block udp-wt-start"><i class="fa fa-hand-pointer-o" aria-hidden="true"></i> What's this?</button>
+			<small>Tap anything on the page to learn what it does.</small></p>
 		<ul class="udp-help-links">
 			{{foreach $items as $item}}
 			{{if $item.trail}}
@@ -83,6 +85,8 @@
 	// Opened from localStorage before the spotlight runtime (later in the footer) existed: check again once it does.
 	document.addEventListener('DOMContentLoaded', function () { if (!panel.hidden) checkHere(); });
 
+	// "What's this?" (udp/whats_this.tpl) starts from here: get out of its way.
+	root.querySelector('.udp-wt-start').addEventListener('click', function () { setOpen(false, true); });
 	toggle.addEventListener('click', function () { setOpen(panel.hidden, true); });
 	root.querySelector('.udp-help-close').addEventListener('click', function () {
 		setOpen(false, true);
