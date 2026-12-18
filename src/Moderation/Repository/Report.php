@@ -84,6 +84,8 @@ final class Report extends \Friendica\BaseRepository
 			}
 
 			$Report = $this->selectOneById($newReportId);
+
+			\Friendica\UDP\ReportNotice::send($Report); // UDP: stock Friendica tells nobody
 		}
 
 		return $Report;

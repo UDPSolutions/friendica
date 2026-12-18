@@ -27,6 +27,7 @@ use Friendica\Module\Moderation\Utils\ReportUtil;
 use Friendica\Module\Response;
 use Friendica\Navigation\SystemMessages;
 use Friendica\Network\HTTPException\ForbiddenException;
+use Friendica\UDP\ReportNotice;
 use Friendica\Util\Profiler;
 use Psr\Log\LoggerInterface;
 
@@ -99,9 +100,10 @@ class Create extends BaseModule
 				!empty($request['rule-ids']) ? explode(',', $request['rule-ids']) : [],
 				$this->session->get('report_comment') ?? '',
 				!empty($request['uri-ids']) ? explode(',', $request['uri-ids']) : [],
-				(bool) ($request['forward'] ?? false),
+				false, // UDP: forwarding to another server was never implemented, so the form doesn't offer it
 			);
 			$this->repository->save($report);
+			$this->session->remove('report_comment');
 
 			switch ($request['contact_action'] ?? 0) {
 				case self::CONTACT_ACTION_COLLAPSE:
@@ -114,6 +116,10 @@ class Create extends BaseModule
 					Contact\User::setBlocked($request['cid'], $this->session->getLocalUserId(), true);
 					break;
 			}
+
+			// UDP: stock code went back to an empty report form, as if nothing had been sent
+			$this->systemMessages->addInfo($this->t('Thanks. Your report is now with the person who runs this community.'));
+			$this->baseUrl->redirect('timeline');
 		}
 
 		$this->baseUrl->redirect($this->args->getCommand() . '?' . http_build_query($report));
@@ -171,6 +177,8 @@ class Create extends BaseModule
 				'description' => $this->t('Please pick below the category of your report.'),
 				'submit'      => $this->t('Submit'),
 			],
+
+			'$about_owner' => ReportNotice::isAboutOwner((int) $request['cid']),
 
 			'$category_spam'      => ['category', $this->t('Spam')                     , Report::CATEGORY_SPAM     , $this->t('This contact is publishing many repeated/overly long posts/replies or advertising their product/websites in otherwise irrelevant conversations.'), $request['category'] == Report::CATEGORY_SPAM],
 			'$category_illegal'   => ['category', $this->t('Illegal Content')          , Report::CATEGORY_ILLEGAL  , $this->t("This contact is publishing content that is considered illegal in this node's hosting juridiction."), $request['category'] == Report::CATEGORY_ILLEGAL],
@@ -269,14 +277,7 @@ class Create extends BaseModule
 	{
 		$this->page['aside'] = '';
 
-		$contact = Contact::getById($request['cid'], ['url']);
-
 		$tpl = Renderer::getMarkupTemplate('moderation/report/create/summary.tpl');
-
-		$forward_translation = $this->t('Would you like to forward this report to the remote server?');
-		// @deprecated 2026.01 this translation is scheduled for removal as a new translation has been added without the typo
-		$forward_translation = $this->t('Would you ike to forward this report to the remote server?');
-
 		return Renderer::replaceMacros($tpl, [
 			'$l10n' => [
 				'title'                => $this->t('Create Moderation Report'),
@@ -285,6 +286,8 @@ class Create extends BaseModule
 				'contact_action_title' => $this->t('Further Action'),
 				'contact_action_desc'  => $this->t('You can also perform one of the following action on the contact you reported:'),
 			],
+
+			'$about_owner' => ReportNotice::isAboutOwner((int) $request['cid']),
 
 			'$cid'      => $request['cid'],
 			'$category' => $request['category'],
@@ -295,9 +298,6 @@ class Create extends BaseModule
 			'$collapse' => ['contact_action', $this->t('Collapse contact'), self::CONTACT_ACTION_COLLAPSE, $this->t('Their posts and replies will keep appearing in your Network page but their content will be collapsed by default.')],
 			'$ignore'   => ['contact_action', $this->t('Ignore contact'), self::CONTACT_ACTION_IGNORE, $this->t("Their posts won't appear in your Network page anymore, but their replies can appear in forum threads. They still can follow you.")],
 			'$block'    => ['contact_action', $this->t('Block contact'), self::CONTACT_ACTION_BLOCK, $this->t("Their posts won't appear in your Network page anymore, but their replies can appear in forum threads, with their content collapsed by default. They cannot follow you but still can have access to your public posts by other means.")],
-
-			'$display_forward' => !$this->baseUrl->isLocalUrl($contact['url']),
-			'$forward'         => ['report_forward', $this->t('Forward report'), self::CONTACT_ACTION_BLOCK, $forward_translation],
 
 			'$summary' => $this->getAside($request),
 		]);

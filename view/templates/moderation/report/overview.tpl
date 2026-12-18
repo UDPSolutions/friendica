@@ -40,10 +40,11 @@
 					</td>
 					<td class="comment">{{if $report.comment}}{{$report.comment}}{{else}}N/A{{/if}}</td>
 					<td class="category">{{if $report.category}}{{$report.category}}{{else}}N/A{{/if}}</td>
+					<td class="reporter">{{if $report['reporter-name']}}<a href="{{$report['reporter-url']}}">{{$report['reporter-name']}}</a><br>{{$report['reporter-addr']}}{{else}}N/A{{/if}}</td>
 				</tr>
 				{{if $report.posts}}
 				<tr>
-					<td colspan="6">
+					<td colspan="7">
 					<table class="table table-condensed table-striped table-bordered">
 					{{foreach $report.posts as $post}}
 						<tr>

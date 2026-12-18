@@ -6,7 +6,7 @@
   *}}
 <div class="generic-page-wrapper">
 	<h1>{{$l10n.title}} - {{$l10n.page}}</h1>
-	<p>{{$l10n.description}}</p>
+	{{include file="moderation/report/create/owner_warning.tpl"}}
 
 	<div>
 		{{$summary nofilter}}
@@ -24,10 +24,6 @@
 		{{include file="field_radio.tpl" field=$collapse}}
 		{{include file="field_radio.tpl" field=$ignore}}
 		{{include file="field_radio.tpl" field=$block}}
-
-{{if $display_forward}}
-        {{include file="field_checkbox.tpl" field=$forward}}
-{{/if}}
 
 		<p><button type="submit" name="report_create" class="btn btn-primary">{{$l10n.submit}}</button></p>
 	</form>
