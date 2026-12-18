@@ -7,6 +7,12 @@
 <p><a class="btn btn-primary" href="udp/welcome"><i class="fa fa-compass" aria-hidden="true"></i> Take the tour</a></p>
 {{/if}}
 
+{{if $logged_in}}
+<h3>What's this?</h3>
+<p>Not sure what a button does? Turn this on, then tap the button. We'll tell you what it's for, and nothing will happen to your posts.</p>
+<p><button type="button" class="btn btn-default udp-wt-start" data-elsewhere><i class="fa fa-hand-pointer-o" aria-hidden="true"></i> Go back and ask</button></p>
+{{/if}}
+
 <h3>User guide</h3>
 {{if $guide}}
 <ul class="udp-help-list">

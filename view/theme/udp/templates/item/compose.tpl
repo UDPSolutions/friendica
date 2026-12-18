@@ -250,7 +250,7 @@
 
 			<p class="comment-edit-bb-{{$id}} comment-icon-list">
 				<span>
-					<label class="btn btn-sm template-icon" aria-label="{{$l10n.uploadmedia}}" title="{{$l10n.uploadmedia}}" tabindex="6" style="cursor:pointer;position:relative;overflow:hidden;margin:0;">
+					<label class="btn btn-sm template-icon" data-udp-spot="camera" aria-label="{{$l10n.uploadmedia}}" title="{{$l10n.uploadmedia}}" tabindex="6" style="cursor:pointer;position:relative;overflow:hidden;margin:0;">
 						<i class="fa fa-camera"></i>
 						<input type="file" id="profile-upload-media-{{$id}}" accept="image/*,video/*,audio/*,application/*" multiple style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;">
 					</label>

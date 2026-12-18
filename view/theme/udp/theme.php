@@ -249,6 +249,7 @@ HTML;
 
 	udp_help_box();
 	udp_spot_runtime();
+	udp_whats_this_runtime();
 }
 
 /**
@@ -302,6 +303,25 @@ function udp_spot_runtime(): void
 		DI::page()['footer'] .= Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/spot.tpl'), []);
 	} catch (\Throwable $e) {
 		DI::logger()->warning('UDP spotlight runtime failed', ['error' => $e->getMessage()]);
+	}
+}
+
+/**
+ * "What's this?" point-and-ask runtime (udp/whats_this.tpl), started from the help box or /help.
+ * Loaded even when the help button is hidden, because /help can still start it.
+ * Plan: ~/udp/Whats-This-Plan.md
+ */
+function udp_whats_this_runtime(): void
+{
+	if (!DI::userSession()->getLocalUserId()) {
+		return;
+	}
+	try {
+		DI::page()['footer'] .= Renderer::replaceMacros(Renderer::getMarkupTemplate('udp/whats_this.tpl'), [
+			'$data' => \Friendica\Util\UdpWhatsThis::runtimeJson(DI::userSession()->isSiteAdmin()),
+		]);
+	} catch (\Throwable $e) {
+		DI::logger()->warning('UDP whats-this runtime failed', ['error' => $e->getMessage()]);
 	}
 }
 
