@@ -78,7 +78,7 @@ class PermissionTooltip extends BaseModule
 
 		$condition = ['id' => $referenceId, 'uid' => [0, $this->session->getLocalUserId()]];
 		if ($type == 'item') {
-			$fields = ['uid', 'psid', 'private', 'uri-id', 'origin', 'network'];
+			$fields = ['uid', 'psid', 'private', 'uri-id', 'origin', 'network', 'author-link'];
 			$model  = Model\Post::selectFirst($fields, $condition, ['order' => ['uid' => true]]);
 
 			if ($model['origin'] || ($model['network'] != Protocol::ACTIVITYPUB)) {
@@ -116,18 +116,21 @@ class PermissionTooltip extends BaseModule
 
 		$model = $hook_data['model'] ?? $model;
 
+		// UDP: "Your neighborhood" where that is what it means, "Public" otherwise
+		$publicLabel = \Friendica\UDP\AudienceLabel::forAuthor((string) ($model['author-link'] ?? ''));
+
 		$aclReceivers       = new Entity\AclReceivers();
 		$addressedReceivers = new Entity\AddressedReceivers();
 		if (!empty($model['allow_cid']) || !empty($model['allow_gid']) || !empty($model['deny_cid']) || !empty($model['deny_gid'])) {
 			$aclReceivers = $this->fetchReceiversFromACL($model);
 		} elseif ($type == 'item') {
-			$addressedReceivers = $this->fetchAddressedReceivers($model['uri-id']);
+			$addressedReceivers = $this->fetchAddressedReceivers($model['uri-id'], $publicLabel);
 		}
 
 		$privacy = '';
 		switch ($model['private'] ?? null) {
 			case Model\Item::PUBLIC:
-				$privacy = $this->t('Public');
+				$privacy = $publicLabel;
 				break;
 			case Model\Item::UNLISTED:
 				$privacy = $this->t('Unlisted');
@@ -225,7 +228,7 @@ class PermissionTooltip extends BaseModule
 	/**
 	 * @throws InternalServerErrorException
 	 */
-	private function fetchAddressedReceivers(int $uriId): Entity\AddressedReceivers
+	private function fetchAddressedReceivers(int $uriId, string $publicLabel): Entity\AddressedReceivers
 	{
 		$own_url = '';
 		$uid     = $this->session->getLocalUserId();
@@ -245,7 +248,7 @@ class PermissionTooltip extends BaseModule
 
 			switch (Model\Tag::getTargetType($receiver['url'], false)) {
 				case Model\Tag::PUBLIC_COLLECTION:
-					$receivers[$receiver['type']][] = $this->t('Public');
+					$receivers[$receiver['type']][] = $publicLabel;
 					break;
 				case Model\Tag::GENERAL_COLLECTION:
 					$receivers[$receiver['type']][] = $this->t('Collection (%s)', $receiver['name']);
