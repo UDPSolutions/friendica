@@ -84,9 +84,11 @@ class Reports extends BaseModeration
 		WHERE `report-rule`.`rid` = `report`.`id`
 		GROUP BY `report-rule`.`rid`
 	) AS `rules`,
-	`contact`.`micro`, `contact`.`name`, `contact`.`nick`, `contact`.`url`, `contact`.`addr`
+	`contact`.`micro`, `contact`.`name`, `contact`.`nick`, `contact`.`url`, `contact`.`addr`,
+	`reporter`.`name` AS `reporter-name`, `reporter`.`addr` AS `reporter-addr`, `reporter`.`url` AS `reporter-url`
 FROM report
 INNER JOIN `contact` ON `contact`.`id` = `report`.`cid`
+LEFT JOIN `contact` AS `reporter` ON `reporter`.`id` = `report`.`reporter-id`
 WHERE `report`.`status` = ?
 ORDER BY `report`.`created` DESC
 LIMIT ?, ?",
@@ -128,7 +130,7 @@ LIMIT ?, ?",
 			'$no_data'     => $this->t('No report exists at this node.'),
 
 			'$h_reports'     => $this->t('Reports'),
-			'$th_reports'    => [$this->t('Created'), $this->t('Photo'), $this->t('Name'), $this->t('Comment'), $this->t('Category')],
+			'$th_reports'    => [$this->t('Created'), $this->t('Photo'), $this->t('Name'), $this->t('Comment'), $this->t('Category'), $this->t('Reported by')],
 			'$select_all'    => $this->t('Select all'),
 			'$close_reports' => $this->t('Close selected reports'),
 

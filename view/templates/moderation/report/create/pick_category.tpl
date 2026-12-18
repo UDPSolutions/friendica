@@ -6,6 +6,7 @@
   *}}
 <div class="generic-page-wrapper">
 	<h1>{{$l10n.title}} - {{$l10n.page}}</h1>
+	{{include file="moderation/report/create/owner_warning.tpl"}}
 	<p>{{$l10n.description}}</p>
 
 	<form action="" method="post">
