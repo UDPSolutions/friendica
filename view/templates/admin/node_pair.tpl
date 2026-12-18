@@ -35,6 +35,21 @@
 	</div>
 	{{/if}}
 
+	{{* ── Request by handle ─────────────────────────────────────────── *}}
+	<div class="well" style="margin-bottom:1.5em;">
+		<h4 style="margin-top:0;">Connect with someone on another node</h4>
+		<p class="text-muted" style="margin-bottom:.75em;">Enter their handle and we'll send their admin a pairing request. Once it's accepted, people on both nodes can follow each other.</p>
+		<form action="{{$baseurl}}/admin/node-pair/request" method="post" style="display:flex; gap:.5em; align-items:flex-end; flex-wrap:wrap;">
+			<input type="hidden" name="form_security_token" value="{{$form_security_token_request}}">
+			<div class="form-group" style="margin:0; flex:1; min-width:200px;">
+				<label for="udp-pair-handle" style="font-weight:normal;">Handle or node domain</label>
+				<input type="text" id="udp-pair-handle" name="handle" class="form-control" required autocomplete="off"
+					value="{{$prefill_handle}}" placeholder="@jane@their-node.example" style="margin-top:.25em;">
+			</div>
+			<button type="submit" class="btn btn-primary">Send pairing request</button>
+		</form>
+	</div>
+
 	{{if $paired_nodes}}
 	<div class="well" style="margin-bottom:1.5em;">
 		<h4 style="margin-top:0;">Connected nodes</h4>

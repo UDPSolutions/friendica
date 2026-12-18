@@ -21,7 +21,7 @@
 			<p class="text-muted" style="font-size:.9em;">
 				The designated contact admin for <strong>{{$target_domain}}</strong> is
 				<strong>{{$contact_handle}}</strong>.
-				They'll see the pairing request the next time they visit their Node Pairing page.
+				The pairing request will be waiting on their Node Pairing page.
 			</p>
 			{{else}}
 			<p class="text-muted" style="font-size:.9em;">

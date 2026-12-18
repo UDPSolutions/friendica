@@ -8,6 +8,7 @@ namespace Friendica\Module\Udp;
 
 use Friendica\BaseModule;
 use Friendica\DI;
+use Friendica\UDP\PairingRequest;
 use Friendica\Util\Network;
 
 /**
@@ -26,10 +27,8 @@ use Friendica\Util\Network;
  *
  * The request is stored in config under cat=udp_pair_request, key=requesting_domain.
  * A second request from the same domain overwrites the first (one pending slot per domain).
- * All local admins can see and accept pending requests from /admin/node-pair.
- *
- * TODO (multiple admins): fan out an in-app notification to every admin on this node,
- * not just the contact_account. See project_flow_b_pair_request memory for design notes.
+ * Every admin is emailed (rate limited, see PairingRequest) and can accept pending requests
+ * from /admin/node-pair.
  */
 class PairRequest extends BaseModule
 {
@@ -58,15 +57,29 @@ class PairRequest extends BaseModule
 			$this->jsonExit(['success' => false, 'error' => 'invalid pairing_token format'], 'application/json', 400);
 		}
 
-		DI::config()->set('udp_pair_request', $requestingDomain, json_encode([
+		$requesterHandle = substr(trim($context['requester_handle'] ?? ''), 0, 64);
+		$targetHandle    = substr(trim($context['target_handle']    ?? ''), 0, 128);
+		$previous        = json_decode((string) DI::config()->get('udp_pair_request', $requestingDomain, ''), true) ?: [];
+
+		$pending = [
 			'domain'        => $requestingDomain,
 			'pairing_token' => $pairingToken,
 			'context'       => [
-				'requester_handle' => substr(trim($context['requester_handle'] ?? ''), 0, 64),
-				'target_handle'    => substr(trim($context['target_handle']    ?? ''), 0, 128),
+				'requester_handle' => $requesterHandle,
+				'target_handle'    => $targetHandle,
 			],
 			'received_at'   => time(),
-		]));
+			'notified_at'   => (int) ($previous['notified_at'] ?? 0),
+		];
+
+		// Store first, so a mail problem can't lose the request.
+		DI::config()->set('udp_pair_request', $requestingDomain, json_encode($pending));
+
+		$notifiedAt = PairingRequest::notifyAdmins($requestingDomain, $requesterHandle, $targetHandle, $previous);
+		if ($notifiedAt !== $pending['notified_at']) {
+			$pending['notified_at'] = $notifiedAt;
+			DI::config()->set('udp_pair_request', $requestingDomain, json_encode($pending));
+		}
 
 		$this->jsonExit(['success' => true]);
 	}

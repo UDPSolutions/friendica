@@ -26,6 +26,8 @@ use Friendica\Navigation\SystemMessages;
 use Friendica\Network\HTTPException\ForbiddenException;
 use Friendica\Network\Probe;
 use Friendica\Security\OpenWebAuth;
+use Friendica\UDP\JoinInvite;
+use Friendica\UDP\PairingRequest;
 use Friendica\Util\Profiler;
 use Friendica\Util\Strings;
 use GuzzleHttp\Psr7\Uri;
@@ -147,6 +149,17 @@ class Follow extends BaseModule
 		if (in_array($protocol, [Protocol::ACTIVITYPUB, Protocol::DFRN])) {
 			$targetDomain = parse_url($contact['url'], PHP_URL_HOST) ?? '';
 			if (!empty($targetDomain) && !DI::federationGateway()->isAllowedOutbound($targetDomain)) {
+				// UDP: carry the handle on to the form that asks for the two nodes to be paired.
+				// Slots with personal invite links have no such form for members.
+				$handle = '@' . ltrim($contact['addr'] ?? '', '@');
+				if (PairingRequest::parseTarget($handle) && strpos($handle, '@', 1)) {
+					$isAdmin = $this->session->isSiteAdmin();
+					if ($isAdmin || !JoinInvite::enabled()) {
+						$this->sysMessages->addInfo($this->t('%s isn\'t connected to your community yet. Send a request below to connect the two.', $targetDomain));
+						$this->baseUrl->redirect(($isAdmin ? 'admin/node-pair?handle=' : 'udp/member-invite?contact=') . urlencode($handle));
+					}
+				}
+
 				$this->sysMessages->addNotice($this->t(
 					'%s is not connected to your network. Ask your admin to add it.',
 					$targetDomain

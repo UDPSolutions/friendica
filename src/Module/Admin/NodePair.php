@@ -12,9 +12,11 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Friendica\Core\Renderer;
 use Friendica\DI;
+use Friendica\Model\User;
 use Friendica\Module\BaseAdmin;
 use Friendica\Network\HTTPClient\Client\HttpClientAccept;
 use Friendica\Network\HTTPClient\Client\HttpClientRequest;
+use Friendica\UDP\PairingRequest;
 
 /**
  * Admin UI for pairing two UDP Social nodes.
@@ -71,6 +73,35 @@ class NodePair extends BaseAdmin
 			}
 
 			DI::baseUrl()->redirect('admin/node-pair/generate?token=' . $token);
+		}
+
+		if ($action === 'request') {
+			self::checkFormSecurityTokenRedirectOnError('/admin/node-pair', 'admin_node_pair_request');
+
+			$handle = trim($request['handle'] ?? '');
+			$target = PairingRequest::parseTarget($handle);
+			$return = 'admin/node-pair?handle=' . urlencode($handle);
+
+			if (!$target) {
+				DI::sysmsg()->addNotice(DI::l10n()->t('Please enter a handle like @jane@their-node.example, or just the node\'s domain.'));
+				DI::baseUrl()->redirect($return);
+			}
+
+			[$nick, $domain] = $target;
+			if ($domain === DI::baseUrl()->getHost()) {
+				DI::sysmsg()->addNotice(DI::l10n()->t('That\'s this node. Enter someone on another node.'));
+				DI::baseUrl()->redirect($return);
+			}
+
+			$me    = User::getById(DI::userSession()->getLocalUserId(), ['nickname']);
+			$error = PairingRequest::send($domain, $me['nickname'] ?? '', $nick ? '@' . $nick . '@' . $domain : '');
+			if ($error !== null) {
+				DI::sysmsg()->addNotice($error);
+				DI::baseUrl()->redirect($return);
+			}
+
+			DI::sysmsg()->addInfo(DI::l10n()->t('Pairing request sent to %s. You can connect once their admin accepts it.', $domain));
+			DI::baseUrl()->redirect('admin/node-pair');
 		}
 
 		if ($action === 'accept') {
@@ -266,7 +297,7 @@ class NodePair extends BaseAdmin
 			}
 
 			if (!$qr_payload) {
-				notice(DI::l10n()->t('Token not found or expired.'));
+				DI::sysmsg()->addNotice(DI::l10n()->t('Token not found or expired.'));
 				DI::baseUrl()->redirect('admin/node-pair');
 			}
 		}
@@ -312,6 +343,8 @@ class NodePair extends BaseAdmin
 			'$paired_nodes'               => $paired_nodes,
 			'$pending_requests'           => $pending_requests,
 			'$prefill_payload'            => $prefill_payload,
+			'$prefill_handle'             => trim($request['handle'] ?? ''),
+			'$form_security_token_request' => self::getFormSecurityToken('admin_node_pair_request'),
 			'$form_security_token_gen'    => self::getFormSecurityToken('admin_node_pair_generate'),
 			'$form_security_token_accept' => self::getFormSecurityToken('admin_node_pair_accept'),
 			'$form_security_token_reject' => self::getFormSecurityToken('admin_node_pair_reject'),

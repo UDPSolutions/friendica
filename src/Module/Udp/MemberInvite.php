@@ -11,6 +11,7 @@ use Friendica\Core\Renderer;
 use Friendica\DI;
 use Friendica\Model\Register;
 use Friendica\Network\HTTPException;
+use Friendica\UDP\PairingRequest;
 
 /**
  * Lets any logged-in user request that a friend be invited to this node.
@@ -83,6 +84,11 @@ class MemberInvite extends BaseModule
 			DI::baseUrl()->redirect('udp/member-invite');
 		}
 
+		// An admin doesn't need to ask themselves for approval.
+		if (DI::userSession()->isSiteAdmin()) {
+			DI::baseUrl()->redirect('admin/node-pair?handle=' . urlencode($contact));
+		}
+
 		$uid        = DI::userSession()->getLocalUserId();
 		$user       = \Friendica\Model\User::getById($uid, ['username', 'nickname', 'email']);
 		$sitename   = DI::config()->get('config', 'sitename');
@@ -123,13 +129,10 @@ class MemberInvite extends BaseModule
 			$approveUrl,
 		);
 
-		$mail = DI::emailer()
-			->newSystemMail()
-			->withMessage($subject, $preamble, $body)
-			->withRecipient($adminEmail)
-			->build();
-
-		DI::emailer()->send($mail);
+		if (!PairingRequest::mailAdmins($subject, $preamble, $body)) {
+			DI::sysmsg()->addNotice(DI::l10n()->t('We couldn\'t email your community admin. Please contact them directly.'));
+			DI::baseUrl()->redirect('udp/member-invite');
+		}
 
 		DI::sysmsg()->addInfo(DI::l10n()->t('Your request has been sent to the community admin. They\'ll reach out to that node so you can connect.'));
 		DI::baseUrl()->redirect('udp/member-invite');
@@ -190,13 +193,10 @@ class MemberInvite extends BaseModule
 			$approveUrl,
 		);
 
-		$mail = DI::emailer()
-			->newSystemMail()
-			->withMessage($subject, $preamble, $body)
-			->withRecipient($adminEmail)
-			->build();
-
-		DI::emailer()->send($mail);
+		if (!PairingRequest::mailAdmins($subject, $preamble, $body)) {
+			DI::sysmsg()->addNotice(DI::l10n()->t('We couldn\'t email your community admin. Please contact them directly.'));
+			DI::baseUrl()->redirect('udp/member-invite');
+		}
 
 		DI::sysmsg()->addInfo(DI::l10n()->t('Your request has been sent to the community admin. They\'ll send %s an invitation if approved.', $friendEmail));
 		DI::baseUrl()->redirect('udp/member-invite');

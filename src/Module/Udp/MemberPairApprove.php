@@ -9,8 +9,8 @@ namespace Friendica\Module\Udp;
 use Friendica\Core\Renderer;
 use Friendica\DI;
 use Friendica\Module\BaseAdmin;
-use Friendica\Network\HTTPClient\Client\HttpClientRequest;
 use Friendica\Network\HTTPException;
+use Friendica\UDP\PairingRequest;
 
 /**
  * Admin confirmation page for a user-initiated Flow B (Fediverse handle) pairing request.
@@ -56,54 +56,16 @@ class MemberPairApprove extends BaseAdmin
 			throw new HTTPException\BadRequestException();
 		}
 
-		// Generate a pairing token on this node for the target to redeem
-		$pairingToken = bin2hex(random_bytes(24));
-		DI::config()->set('udp_pair', $pairingToken, json_encode([
-			'domain'     => DI::baseUrl()->getHost(),
-			'expires_at' => time() + 86400,
-		]));
-
-		$body = json_encode([
-			'requesting_domain' => DI::baseUrl()->getHost(),
-			'pairing_token'     => $pairingToken,
-			'context'           => [
-				'requester_handle' => $data['requester_nick'] ?? '',
-				'target_handle'    => $data['target_handle']  ?? '',
-			],
-		]);
-
-		$result = DI::httpClient()->post(
-			'https://' . $targetDomain . '/udp/pair-request',
-			$body,
-			['Content-Type' => 'application/json'],
-			30,
-			HttpClientRequest::ACTIVITYPUB
-		);
-
-		if (!$result->isSuccess()) {
-			DI::config()->delete('udp_pair', $pairingToken);
-			DI::sysmsg()->addNotice(DI::l10n()->t(
-				'Could not reach %s. The pairing request was not sent — please try again or use the manual node-pairing flow.',
-				$targetDomain
-			));
-			DI::baseUrl()->redirect('udp/member-pair-approve/' . $token);
-		}
-
-		$response = json_decode($result->getBodyString(), true);
-		if (empty($response['success'])) {
-			DI::config()->delete('udp_pair', $pairingToken);
-			DI::sysmsg()->addNotice(DI::l10n()->t(
-				'%s rejected the pairing request: %s',
-				$targetDomain,
-				$response['error'] ?? 'unknown error'
-			));
+		$error = PairingRequest::send($targetDomain, $data['requester_nick'] ?? '', $data['target_handle'] ?? '');
+		if ($error !== null) {
+			DI::sysmsg()->addNotice($error);
 			DI::baseUrl()->redirect('udp/member-pair-approve/' . $token);
 		}
 
 		DI::config()->delete('udp_member_pair', $token);
 
 		DI::sysmsg()->addInfo(DI::l10n()->t(
-			'Pairing request sent to %s. Their admin will see it when they next visit the Node Pairing page.',
+			'Pairing request sent to %s. You can connect once their admin accepts it.',
 			$targetDomain
 		));
 		DI::baseUrl()->redirect('admin/node-pair');
