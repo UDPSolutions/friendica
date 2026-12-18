@@ -6,6 +6,7 @@
 
 namespace Friendica\Module\Admin;
 
+use Friendica\App;
 use Friendica\Core\Renderer;
 use Friendica\Database\DBA;
 use Friendica\DI;
@@ -19,7 +20,7 @@ use Friendica\Util\Temporal;
 /**
  * Owner-facing usage page: storage against the plan allowance, members, activity.
  *
- * Route: GET /admin/node-metrics
+ * Routes: GET /admin (the admin landing page) and GET /admin/node-metrics
  *
  * Data sources:
  *   - Posts & conversations: this slot's DB size, read live from information_schema.
@@ -30,6 +31,9 @@ use Friendica\Util\Temporal;
  *   - Members / activity: live from `user` and `post-user`.
  *   - Delivery backlog + worker history: udp_node_metrics (global_worker, every 10 min).
  *     Raw worker numbers are shown only when `udp.full_admin` is on.
+ *   - Background worker stopped: key-value `last_worker_execution` (global_worker heartbeat).
+ *   - Data center location: `udp.data_location`. ToS §8.8 says it is disclosed in the
+ *     account dashboard, so it must stay on a page owners can open.
  */
 class NodeMetrics extends BaseAdmin
 {
@@ -38,6 +42,9 @@ class NodeMetrics extends BaseAdmin
 
 	/** Pending deliveries above this count read as "catching up". */
 	private const BACKLOG_THRESHOLD = 50;
+
+	/** Seconds without a worker heartbeat before we say something is wrong (same as Summary). */
+	private const WORKER_STALLED_AFTER = 3600;
 
 	protected function content(array $request = []): string
 	{
@@ -54,6 +61,10 @@ class NodeMetrics extends BaseAdmin
 			['order' => ['collected_at' => true]]
 		);
 		$queue_depth = $latest ? (int) $latest['queue_depth'] : 0;
+
+		$last_worker    = (string) DI::keyValue()->get('last_worker_execution');
+		$worker_stalled = $last_worker === ''
+			|| strtotime(DateTimeFormat::utcNow()) - strtotime($last_worker) > self::WORKER_STALLED_AFTER;
 
 		// ── Storage ──────────────────────────────────────────────────────────
 		$db_bytes = (int) DBA::fetchFirst(
@@ -122,6 +133,8 @@ class NodeMetrics extends BaseAdmin
 			'$slot_domain'    => $slot_domain,
 			'$updated'        => $latest ? Temporal::getRelativeDate($latest['collected_at']) : null,
 
+			'$worker_stalled' => $worker_stalled,
+			'$support_url'    => 'mailto:support@udp.social?subject=' . rawurlencode('Problem on ' . $slot_domain),
 			'$catching_up'    => $queue_depth > self::BACKLOG_THRESHOLD,
 			'$queue_depth'    => $queue_depth,
 
@@ -139,6 +152,10 @@ class NodeMetrics extends BaseAdmin
 
 			'$posts_7d'       => $posts_7d,
 			'$last_post'      => $last_post_at ? Temporal::getRelativeDate($last_post_at) : null,
+
+			'$data_location'  => (string) DI::config()->get('udp', 'data_location', ''),
+			'$platform'       => App::PLATFORM,
+			'$codename'       => App::CODENAME,
 
 			'$full_admin'     => $full_admin,
 			'$history'        => $history,

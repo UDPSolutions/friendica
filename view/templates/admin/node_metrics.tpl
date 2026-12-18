@@ -1,5 +1,5 @@
 {{*
-  * Admin — "Your server at a glance" (route /admin/node-metrics)
+  * Admin — "Your server at a glance" (routes /admin and /admin/node-metrics)
   * Owner-facing: storage against the plan allowance, members, activity.
   * Worker numbers and raw history only when udp.full_admin is on.
   *}}
@@ -17,7 +17,12 @@
 	{{if $updated}} &middot; updated {{$updated}}{{/if}}
 </p>
 
-{{if $catching_up}}
+{{if $worker_stalled}}
+<div class="alert alert-danger">
+	<strong>Something isn't working.</strong> Your server has stopped sending and receiving posts.
+	<a href="{{$support_url}}">Write to us</a> and we'll fix it.
+</div>
+{{elseif $catching_up}}
 <div class="alert alert-warning">
 	<strong>Catching up.</strong> Your server has {{$queue_depth}} deliveries waiting to go out or come in.
 	This usually clears on its own within the hour. If it doesn't, write to us at support@udp.social.
@@ -95,6 +100,12 @@
 	</div>
 
 </div>{{* /row *}}
+
+{{* Version: the udp theme fills #udp-ver-admin::after with "+UDPv1.1-{hash}" *}}
+<p class="text-muted" style="font-size:.85em">
+	{{if $data_location}}Your community is hosted in a data center in {{$data_location}}.<br>{{/if}}
+	Version: {{$platform}} {{$codename}} {{$VERSION}}<span id="udp-ver-admin"></span>
+</p>
 
 {{* ── UDP staff only (udp.full_admin) ─────────────────────────────────── *}}
 {{if $full_admin}}

@@ -320,7 +320,8 @@ return [
 	'/about[/more]' => [Module\About::class, [R::GET]],
 
 	'/admin' => [
-		'[/]' => [Module\Admin\Summary::class, [R::GET]],
+		'[/]'       => [Module\Admin\NodeMetrics::class, [R::GET]], // UDP: owners land on "Your server at a glance"
+		'/overview' => [Module\Admin\Summary::class,     [R::GET]], // UDP: stock summary, udp.full_admin only
 
 		'/addons'         => [Module\Admin\Addons\Index::class,   [R::GET, R::POST]],
 		'/addons/{addon}' => [Module\Admin\Addons\Details::class, [R::GET, R::POST]],

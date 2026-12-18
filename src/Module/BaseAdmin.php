@@ -76,6 +76,7 @@ abstract class BaseAdmin extends BaseModule
 		Admin\PhpInfo::class,
 		Admin\Queue::class,
 		Admin\Storage::class,
+		Admin\Summary::class,
 		Admin\Themes\Details::class,
 		Admin\Themes\Embed::class,
 		Admin\Themes\Index::class,
@@ -111,19 +112,23 @@ abstract class BaseAdmin extends BaseModule
 		// not part of $aside to make the template more adjustable
 		$aside_sub = [
 			'information' => [DI::l10n()->t('Information'), [
-				'overview'   => ['admin'             , DI::l10n()->t('Overview')                , 'overview'],
+				'node-metrics' => ['admin'           , DI::l10n()->t('Usage')                   , 'node-metrics'],
 				'federation' => ['admin/federation'  , DI::l10n()->t('Federation Statistics')   , 'federation']
 			]],
 			'configuration' => [DI::l10n()->t('Configuration'), [
 				'site'      => ['admin/site'        , DI::l10n()->t('Site')                    , 'site'],
 				'tos'       => ['admin/tos'         , DI::l10n()->t('Terms of Service')        , 'tos'],
 				'node-pair'    => ['admin/node-pair'    , DI::l10n()->t('Node Pairing')  , 'node-pair'],
-				'node-metrics' => ['admin/node-metrics' , DI::l10n()->t('Usage')         , 'node-metrics'],
 			]],
 			'legal' => [DI::l10n()->t('Legal'), [
 				'takedown' => ['admin/takedown', DI::l10n()->t('Takedown Requests'), 'takedown'],
 			]],
 		];
+
+		// UDP: the stock summary (raw health checks) is for UDP staff; owners land on Usage.
+		if (ConfigFlag::get('udp', 'full_admin', false)) {
+			$aside_sub['information'][1]['overview'] = ['admin/overview', DI::l10n()->t('Overview'), 'overview'];
+		}
 
 		$addons_admin = [];
 
