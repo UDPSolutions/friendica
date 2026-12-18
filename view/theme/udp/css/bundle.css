@@ -617,15 +617,17 @@ span.emoji.mastodon img {
 
 #exception {
   overflow: hidden;
+  background-image: url('../images/friendica-404_svg_hare-bottom-light-inside.png');
+  background-position: 50px bottom;
+  background-repeat: no-repeat;
 }
 
-#exception .cuddlefish {
+#exception .hare {
   float: right;
-  width: 200px;
 }
 
 @media screen and (max-width: 600px) {
-  #exception .cuddlefish {
+  #exception .hare {
     display: none;
   }
 }
@@ -895,6 +897,27 @@ a:has(img.has-alt-description)::after {
 
 .edit-profile-link-wrapper {
 	text-align: center;
+}
+
+/*
+ * UDP overrides for the upstream CSS in bundle.css.
+ * bundle.css is generated: edit this file, then run build-bundles.sh.
+ */
+
+/* Error pages show the cuddlefish instead of upstream's hare */
+#exception {
+  background-image: none;
+}
+
+#exception .cuddlefish {
+  float: right;
+  width: 200px;
+}
+
+@media screen and (max-width: 600px) {
+  #exception .cuddlefish {
+    display: none;
+  }
 }
 
 /*

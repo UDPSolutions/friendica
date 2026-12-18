@@ -1,0 +1,20 @@
+/*
+ * UDP overrides for the upstream CSS in bundle.css.
+ * bundle.css is generated: edit this file, then run build-bundles.sh.
+ */
+
+/* Error pages show the cuddlefish instead of upstream's hare */
+#exception {
+  background-image: none;
+}
+
+#exception .cuddlefish {
+  float: right;
+  width: 200px;
+}
+
+@media screen and (max-width: 600px) {
+  #exception .cuddlefish {
+    display: none;
+  }
+}

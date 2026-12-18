@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Concatenates static frio CSS and JS into UDP theme bundles.
 # Run from the friendica root after any upstream frio asset update.
+# Never edit the bundles by hand: UDP CSS changes go in view/theme/udp/css/overrides.css.
 # Font CSS files (open-sans, fork-awesome) are intentionally excluded —
 # their relative url() paths break when the file moves.
 
 set -euo pipefail
 FRIO="view/theme/frio"
+UDP="view/theme/udp"
 ASSET="view/asset"
 VIEW="view"
 OUT_CSS="view/theme/udp/css/bundle.css"
@@ -25,6 +27,7 @@ concat_with_newlines() {
 echo "Building CSS bundle -> $OUT_CSS"
 concat_with_newlines "$OUT_CSS" \
   "$VIEW/global.css" \
+  "$UDP/css/overrides.css" \
   "$ASSET/jquery-colorbox/example5/colorbox.css" \
   "$ASSET/jgrowl/jquery.jgrowl.min.css" \
   "$ASSET/jquery-datetimepicker/build/jquery.datetimepicker.min.css" \
@@ -41,6 +44,8 @@ concat_with_newlines "$OUT_CSS" \
   "$VIEW/js/fancybox/jquery.fancybox.min.css" \
   "$FRIO/css/hovercard.css" \
   "$FRIO/css/font-awesome.custom.css"
+# Some upstream files use CRLF line endings
+sed -i 's/\r$//' "$OUT_CSS"
 echo "  CSS: $(wc -l < "$OUT_CSS") lines"
 
 echo "Building JS bundle -> $OUT_JS"

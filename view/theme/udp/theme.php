@@ -14,6 +14,12 @@ use Friendica\DI;
 
 require_once 'view/theme/frio/theme.php';
 
+// Cache-bust for the bundles in head.tpl: ?v= only changes with Friendica's version, so
+// without this browsers may keep an old bundle after a deploy. Same idea as the style.pcss
+// stamp in udp_init(), keyed to each bundle's own mtime.
+define('UDP_BUNDLE_CSS_VER', @filemtime(__DIR__ . '/css/bundle.css') ?: 0);
+define('UDP_BUNDLE_JS_VER', @filemtime(__DIR__ . '/js/bundle.js') ?: 0);
+
 function udp_init(AppHelper $appHelper)
 {
 	frio_init($appHelper);

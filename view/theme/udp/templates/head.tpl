@@ -13,7 +13,7 @@
 <meta name="viewport" content="initial-scale=1.0">
 
 {{* Bundled static CSS (frio frameworks + global + fancybox) *}}
-<link rel="stylesheet" href="view/theme/udp/css/bundle.css?v={{$VERSION}}" type="text/css" media="all" />
+<link rel="stylesheet" href="view/theme/udp/css/bundle.css?v={{$VERSION}}&amp;udp={{$smarty.const.UDP_BUNDLE_CSS_VER}}" type="text/css" media="all" />
 
 {{* Font CSS kept separate — relative url() paths break when bundled *}}
 <link rel="stylesheet" href="view/asset/fork-awesome/css/fork-awesome.min.css?v={{$VERSION}}" type="text/css" media="screen" />
@@ -47,7 +47,7 @@
 </script>
 
 {{* Bundled static JS (modernizr + jquery + frio frameworks + fancybox + emoji picker) *}}
-<script type="text/javascript" src="view/theme/udp/js/bundle.js?v={{$VERSION}}"></script>
+<script type="text/javascript" src="view/theme/udp/js/bundle.js?v={{$VERSION}}&amp;udp={{$smarty.const.UDP_BUNDLE_JS_VER}}"></script>
 
 {{* Dropzone and emoji picker inline init — depend on bundle being loaded *}}
 <script type="text/javascript"> const dzFactory = new DzFactory({{$max_imagesize}});</script>
