@@ -49,9 +49,9 @@ class PersonAccess
 	 * The profile rule on its own, without database or session.
 	 *
 	 * @param bool $connected    the visitor follows this member, with the member's approval
-	 * @param bool $memberHidden the member hides their profile from people they don't know
+	 * @param bool $friendsOnly  the member chose to be seen by friends only (seenByFriendsOnly)
 	 */
-	public static function allowsProfile(string $mode, string $level, bool $connected, bool $memberHidden): bool
+	public static function allowsProfile(string $mode, string $level, bool $connected, bool $friendsOnly): bool
 	{
 		if (in_array($level, [self::LEVEL_PAUSED, self::LEVEL_NO_PROFILE], true)) {
 			return false;
@@ -59,8 +59,8 @@ class PersonAccess
 		if ($connected && $mode !== self::PROFILES_CHOSEN) {
 			return true;
 		}
-		// The admin can't open a profile its owner keeps to friends.
-		if ($memberHidden && !$connected) {
+		// The admin sets the limit. A member can be stricter, never more open.
+		if ($friendsOnly && !$connected) {
 			return false;
 		}
 		return $level === self::LEVEL_PROFILE || $mode === self::PROFILES_EVERYONE;
@@ -180,9 +180,28 @@ class PersonAccess
 			'pending' => false,
 			'blocked' => false,
 		]);
-		$hidden = !empty($owner['hidewall']) || ($owner['page-flags'] ?? 0) == User::PAGE_FLAGS_PRVGROUP;
+		$friendsOnly = self::seenByFriendsOnly($owner['uid']) || ($owner['page-flags'] ?? 0) == User::PAGE_FLAGS_PRVGROUP;
 
-		return self::allowsProfile(self::settings($host)['profiles'], self::level($visitor['url']), $connected, $hidden);
+		return self::allowsProfile(self::settings($host)['profiles'], self::level($visitor['url']), $connected, $friendsOnly);
+	}
+
+	/**
+	 * The member's own setting (Settings → Account → Security and Privacy). It is separate from
+	 * `hidewall`, which is about anonymous visitors and on for every new member, so it says
+	 * nothing about what the member wants signed-in people on connected nodes to see.
+	 */
+	public static function seenByFriendsOnly(int $uid): bool
+	{
+		return DI::pConfig()->get($uid, 'udp', 'connected_profile') === self::PROFILES_FRIENDS;
+	}
+
+	public static function setSeenByFriendsOnly(int $uid, bool $friendsOnly): void
+	{
+		if ($friendsOnly) {
+			DI::pConfig()->set($uid, 'udp', 'connected_profile', self::PROFILES_FRIENDS);
+		} else {
+			DI::pConfig()->delete($uid, 'udp', 'connected_profile');
+		}
 	}
 
 	/** True when the pairing handshake with this URL's node is done, so it runs UDP too. */

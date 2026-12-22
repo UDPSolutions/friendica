@@ -56,6 +56,7 @@
 		{{include file="field_checkbox.tpl" field=$profile_in_net_dir}}
 		{{if not $is_community}}{{include file="field_checkbox.tpl" field=$hide_friends}}{{/if}}
 		{{include file="field_checkbox.tpl" field=$hide_wall}}
+		{{if not $is_community}}{{include file="field_select.tpl" field=$connected_profile}}{{/if}}
 		{{if not $is_community}}{{include file="field_checkbox.tpl" field=$unlisted}}{{/if}}
 		{{include file="field_checkbox.tpl" field=$accessiblephotos}}
 		{{if not $is_community}}

@@ -37,8 +37,8 @@ class Profile extends BaseModule
 		$last_updated_key = "profile:" . $appHelper->getProfileOwner() . ":" . DI::userSession()->getLocalUserId() . ":" . $remote_contact;
 
 		if (!DI::userSession()->isAuthenticated()) {
-			$user = User::getById($appHelper->getProfileOwner(), ['hidewall']);
-			if ($user['hidewall']) {
+			$user = User::getOwnerDataById($appHelper->getProfileOwner());
+			if (!empty($user['hidewall']) && !\Friendica\UDP\Federation\PersonAccess::visitorMayView($user)) {
 				throw new ForbiddenException(DI::l10n()->t('Access to this profile has been restricted.'));
 			}
 		}

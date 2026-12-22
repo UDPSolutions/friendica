@@ -30,6 +30,10 @@
 
 		<div class="well">
 			<h4 style="margin-top:0;">Who can see your members' profiles?</h4>
+			<p class="text-muted">
+				This is the limit for everyone here. Members can be stricter for themselves under
+				<em>Settings &rarr; Security and Privacy Settings</em>, but not more open.
+			</p>
 			{{foreach $modes as $value => $label}}
 			<div>
 				<input type="radio" name="profiles" id="udp-mode-{{$value}}" value="{{$value}}" {{if $value == $profiles}}checked{{/if}}>

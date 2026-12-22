@@ -361,7 +361,8 @@ class Profile
 		$xmpp     = !empty($profile['xmpp'])     ? DI::l10n()->t('XMPP:')     : false;
 		$matrix   = !empty($profile['matrix'])   ? DI::l10n()->t('Matrix:')   : false;
 
-		if ((!empty($profile['hidewall']) || $block) && !DI::userSession()->isAuthenticated()) {
+		// UDP: hidewall is about anonymous visitors; people who may open the profile see all of it.
+		if ((!empty($profile['hidewall']) || $block) && !DI::userSession()->isAuthenticated() && !\Friendica\UDP\Federation\PersonAccess::visitorMayView($profile)) {
 			$location = $homepage = $about = false;
 		}
 

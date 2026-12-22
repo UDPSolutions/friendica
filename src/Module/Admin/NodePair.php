@@ -469,7 +469,7 @@ class NodePair extends BaseAdmin
 			'$profiles' => $settings['profiles'],
 			'$modes'    => [
 				PersonAccess::PROFILES_FRIENDS  => $l10n->t('Friends only: people see the profiles of members they\'re connected to'),
-				PersonAccess::PROFILES_EVERYONE => $l10n->t('Everyone on that node (members who hide their profile stay hidden from people they don\'t know)'),
+				PersonAccess::PROFILES_EVERYONE => $l10n->t('Everyone on that node, except for members who chose to be seen by friends only'),
 				PersonAccess::PROFILES_CHOSEN   => $l10n->t('Only people I choose below'),
 			],
 			'$levels'   => [
