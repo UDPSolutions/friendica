@@ -458,6 +458,13 @@ class Post
 				0, $uid, $uid, $uid],
 		);
 
+		// UDP: hide both sides of a "Take a break" from each other, old posts included.
+		$onBreak = \Friendica\UDP\Federation\PersonBreak::contactIds($uid);
+		if ($onBreak) {
+			$ids       = implode(',', $onBreak);
+			$condition = DBA::mergeConditions($condition, ["NOT `author-id` IN ($ids) AND NOT `owner-id` IN ($ids)"]);
+		}
+
 		$select_string = implode(', ', array_map([DBA::class, 'quoteIdentifier'], $selected));
 
 		$condition_string = DBA::buildCondition($condition);

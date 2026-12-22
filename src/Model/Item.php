@@ -556,6 +556,24 @@ class Item
 			return false;
 		}
 
+		// UDP: covers posts by a paused person that arrive through someone else's thread or share.
+		if (\Friendica\UDP\Federation\PersonAccess::isPaused($item['author-link'] ?? '') || \Friendica\UDP\Federation\PersonAccess::isPaused($item['owner-link'] ?? '')) {
+			DI::logger()->info('UDP: author or owner is paused', ['author-link' => $item['author-link'] ?? '', 'item-uri' => $item['uri']]);
+			return false;
+		}
+
+		// UDP: the author's node has paused this member.
+		if (!empty($item['uid']) && \Friendica\UDP\Federation\PersonAccess::isPausedBy((int) $item['uid'], $item['author-link'] ?? '')) {
+			DI::logger()->info('UDP: member is paused by the author\'s node', ['uid' => $item['uid'], 'item-uri' => $item['uri']]);
+			return false;
+		}
+
+		// UDP: "Take a break" between this member and the author, including on the same node.
+		if (!empty($item['uid']) && \Friendica\UDP\Federation\PersonBreak::between((int) $item['uid'], $item['author-link'] ?? '')) {
+			DI::logger()->info('UDP: member is on a break with the author', ['uid' => $item['uid'], 'item-uri' => $item['uri']]);
+			return false;
+		}
+
 		if (!empty($item['author-link']) && Network::isUrlBlocked($item['author-link'])) {
 			DI::logger()->notice('Author server is blocked', ['author-link' => $item['author-link'], 'item-uri' => $item['uri']]);
 			return false;

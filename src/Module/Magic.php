@@ -124,6 +124,11 @@ class Magic extends BaseModule
 
 		$openwebauth = $gserver['openwebauth'];
 
+		// UDP: nodes hide their nodeinfo, so a paired node is often recorded as plain ActivityPub.
+		if (empty($openwebauth) && \Friendica\UDP\Federation\PersonAccess::isPairedUrl($gserver['url'])) {
+			$openwebauth = $gserver['url'] . '/owa';
+		}
+
 		// This part can be removed, when all server entries had been updated. So removing it in 2025 should be safe.
 		if (empty($openwebauth) && ($gserver['network'] == Protocol::DFRN)) {
 			$this->logger->notice('Open Web Auth path not provided. Assume default path', ['gsid' => $gsid, 'dest' => $dest]);

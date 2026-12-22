@@ -97,6 +97,13 @@ class Receiver
 			DI::federationGateway()->checkInbound($actorDomain);
 		}
 
+		// UDP: a paused person's activities are dropped without an error, because a 4xx counts
+		// against their node's shared inbox. Deletions still go through.
+		if (\Friendica\UDP\Federation\PersonAccess::isPaused($actor) && !in_array(JsonLD::fetchElement($ldactivity, '@type'), ['as:Delete', 'as:Undo'])) {
+			DI::logger()->info('UDP: actor is paused, message dropped', ['actor' => $actor]);
+			return;
+		}
+
 		$apcontact = APContact::getByURL($actor);
 
 		if (empty($apcontact)) {
@@ -1340,6 +1347,13 @@ class Receiver
 		// We treat them as unlisted posts to be able to handle them.
 		// We always process deletion activities.
 		$activity_type = JsonLD::fetchElement($activity, '@type');
+
+		// UDP: leave out members the sender's node has paused, and members on a break with the sender.
+		if (!empty($actor) && !in_array($activity_type, ['as:Delete', 'as:Undo'])) {
+			$receivers = \Friendica\UDP\Federation\PersonAccess::withoutPausedMembers($receivers, $actor);
+			$receivers = \Friendica\UDP\Federation\PersonBreak::withoutReceivers($receivers, $actor);
+		}
+
 		if (empty($receivers) && $fetch_unlisted && Contact::isPlatform($actor, 'birdsitelive')) {
 			$receivers[0]  = ['uid' => 0, 'type' => self::TARGET_GLOBAL];
 			$receivers[-1] = ['uid' => -1, 'type' => self::TARGET_GLOBAL];

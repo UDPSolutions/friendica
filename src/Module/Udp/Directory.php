@@ -18,6 +18,7 @@ use Friendica\Module\Contact as ContactModule;
 use Friendica\Network\HTTPClient\Client\HttpClientAccept;
 use Friendica\Network\HTTPClient\Client\HttpClientOptions;
 use Friendica\Network\HTTPException;
+use Friendica\UDP\Federation\PersonAccess;
 
 /**
  * Replaces /directory with a cross-node view: local users + users from every
@@ -79,7 +80,7 @@ class Directory extends BaseModule
 
 		// ── Paired nodes ─────────────────────────────────────────────────
 		foreach ($this->getPairedDomains() as $domain) {
-			foreach ($this->fetchRemoteDirectory($domain, $search) as $user) {
+			foreach (self::fetchRemoteDirectory($domain, $search) as $user) {
 				$url = $user['url'] ?? '';
 				if (!$url || isset($seenUrls[$url])) {
 					continue;
@@ -124,7 +125,7 @@ class Directory extends BaseModule
 		return array_filter(array_map('trim', explode(',', $allowed)));
 	}
 
-	private function fetchRemoteDirectory(string $domain, string $search): array
+	public static function fetchRemoteDirectory(string $domain, string $search = ''): array
 	{
 		$secret = DI::config()->get('udp_shared_secret', $domain) ?? '';
 		if (!$secret) {
@@ -169,7 +170,7 @@ class Directory extends BaseModule
 
 		return [
 			'id'           => abs(crc32($url)),
-			'url'          => $url,
+			'url'          => PersonAccess::signedInLink($url),
 			'itemurl'      => $handle,
 			'thumb'        => $user['photo'] ?? '',
 			'sparkle'      => '',

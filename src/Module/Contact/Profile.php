@@ -36,6 +36,8 @@ use Friendica\Navigation\SystemMessages;
 use Friendica\Network\HTTPException\InternalServerErrorException;
 use Friendica\Network\HTTPException\NotFoundException;
 use Friendica\User\Settings\Repository\UserGServer as UserGServerRepository;
+use Friendica\UDP\Federation\PersonAccess;
+use Friendica\UDP\Federation\PersonBreak;
 use Friendica\Util\DateTimeFormat;
 use Friendica\Util\Profiler;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -233,6 +235,23 @@ class Profile extends BaseModule
 
 				// @TODO: add $this->localRelationship->save($localRelationship);
 				$this->systemMessages->addInfo($message);
+			}
+
+			if ($cmd === 'break' && $this->canTakeBreak($contact)) {
+				$uid = $this->session->getLocalUserId();
+				$on  = !PersonBreak::isOn($uid, $contact['url']);
+				PersonBreak::set($uid, $contact['url'], $on);
+
+				$this->systemMessages->addInfo($on
+					? $this->t('You\'re taking a break from %s. You can end it here whenever you like.', $contact['name'])
+					: $this->t('Your break from %s is over.', $contact['name']));
+
+				// Their server decides which of its members get your posts, so it has to know.
+				if (!ContactModel::isLocal($contact['url']) && !PersonAccess::announce(strtolower(parse_url($contact['url'], PHP_URL_HOST) ?: ''))) {
+					$this->systemMessages->addNotice($on
+						? $this->t('You won\'t get anything from %s, but their server hasn\'t confirmed yet. Until it does, they may still get your posts.', $contact['name'])
+						: $this->t('Their server hasn\'t confirmed yet. Until it does, %s may not get your posts.', $contact['name']));
+				}
 			}
 
 			if ($cmd === 'ignore') {
@@ -466,6 +485,9 @@ class Profile extends BaseModule
 			'$keywords_label'            => $this->t('Tags:'),
 			'$contact_action_button'     => $this->t('Actions'),
 			'$contact_actions'           => $contact_actions,
+			'$udp_admin_paused'          => PersonAccess::isPaused($contact['url'])
+				? $this->t('The admin of this server has paused contact with %s for everyone here. Only the admin can change that.', $contact['name'])
+				: '',
 			'$contact_status'            => $this->t('Status'),
 			'$contact_settings_label'    => $contact_settings_label,
 			'$contact_profile_label'     => $this->t('Profile'),
@@ -583,6 +605,24 @@ class Profile extends BaseModule
 			'id'    => 'toggle-block',
 		];
 
+		if ($this->canTakeBreak($contact)) {
+			$onBreak = PersonBreak::isOn($this->session->getLocalUserId(), $contact['url']);
+
+			$contact_actions['break'] = [
+				'label'   => $onBreak ? $this->t('End the break') : $this->t('Take a break'),
+				'url'     => 'contact/' . $contact['id'] . '/break?t=' . $formSecurityToken,
+				'title'   => $this->t('Pause contact between the two of you, without ending the connection'),
+				'confirm' => $onBreak ? '' : implode("\n\n", [
+					$this->t('Take a break from %s?', $contact['name']),
+					$this->t('You won\'t see each other\'s posts, comments or messages, and they can\'t open your profile. You stay connected, and they aren\'t told. Anything sent during the break isn\'t delivered later.'),
+					$this->t('This is only between the two of you. Nobody else is affected.'),
+				]),
+				'active'  => $onBreak ? $this->t('You\'re taking a break from %s.', $contact['name']) : '',
+				'sel'     => $onBreak ? 'active' : '',
+				'id'      => 'toggle-break',
+			];
+		}
+
 		$contact_actions['ignore'] = [
 			'label' => $localRelationship->ignored ? $this->t('Unignore') : $this->t('Ignore'),
 			'url'   => 'contact/' . $contact['id'] . '/ignore?t=' . $formSecurityToken,
@@ -610,6 +650,13 @@ class Profile extends BaseModule
 		}
 
 		return $contact_actions;
+	}
+
+	/** "Take a break" needs a person whose server can take part: this one or a Fediverse one. */
+	private function canTakeBreak(array $contact): bool
+	{
+		return $contact['contact-type'] == ContactModel::TYPE_PERSON
+			&& in_array($contact['network'], [Protocol::ACTIVITYPUB, Protocol::DFRN]);
 	}
 
 	/**

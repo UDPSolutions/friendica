@@ -81,11 +81,14 @@ class Conversations extends BaseProfile
 			throw new HTTPException\NotFoundException($this->t('User not found.'));
 		}
 
-		if ((!empty($profile['hidewall']) || $this->config->get('udp', 'gateway_enabled', true)) && !$this->session->isAuthenticated()) {
+		// UDP: who may look in, including people on connected nodes and "Take a break".
+		$mayView = \Friendica\UDP\Federation\PersonAccess::mayView($profile);
+
+		if ((!empty($profile['hidewall']) || $this->config->get('udp', 'gateway_enabled', true)) && !$mayView) {
 			$this->baseUrl->redirect('profile/' . $profile['nickname'] . '/restricted');
 		}
 
-		if ($this->config->get('system', 'block_public') && !$this->session->isAuthenticated()) {
+		if ($this->config->get('system', 'block_public') && !$mayView) {
 			return Login::form();
 		}
 

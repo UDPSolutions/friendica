@@ -110,6 +110,10 @@ class Delivery
 			$uri_id = (int)(Post::selectFirst(['uri-id'], ['id' => $item_id])['uri-id'] ?? 0);
 		}
 		$blocked = self::udpOutboundBlockReason($cmd, $uri_id, $uid, $inbox);
+		// Deletions still go out, so a paused person doesn't keep what we removed.
+		if ($blocked === '' && !in_array($cmd, [ProtocolDelivery::DELETION, ProtocolDelivery::REMOVAL]) && \Friendica\UDP\Federation\PersonAccess::allPaused($receivers, $uid)) {
+			$blocked = 'paused';
+		}
 		if ($blocked !== '') {
 			DI::logger()->notice('UDP outbound filter dropped delivery', ['reason' => $blocked, 'cmd' => $cmd, 'uri-id' => $uri_id, 'item_id' => $item_id, 'uid' => $uid, 'inbox' => $inbox]);
 			// Durable trace of the latest drop, read by harness vignettes T-22/T-23 (no log access there).

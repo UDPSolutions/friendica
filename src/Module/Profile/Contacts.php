@@ -48,10 +48,6 @@ class Contacts extends Module\BaseProfile
 
 	protected function content(array $request = []): string
 	{
-		if ($this->config->get('system', 'block_public') && !$this->userSession->isAuthenticated()) {
-			throw new HTTPException\NotFoundException($this->t('User not found.'));
-		}
-
 		$nickname = $this->parameters['nickname'];
 		$type     = $this->parameters['type'] ?? 'all';
 
@@ -60,7 +56,13 @@ class Contacts extends Module\BaseProfile
 			throw new HTTPException\NotFoundException($this->t('User not found.'));
 		}
 
-		if ((!empty($profile['hidewall']) || $this->config->get('udp', 'gateway_enabled', true)) && !$this->userSession->isAuthenticated()) {
+		$mayView = \Friendica\UDP\Federation\PersonAccess::mayView($profile);
+
+		if ($this->config->get('system', 'block_public') && !$mayView) {
+			throw new HTTPException\NotFoundException($this->t('User not found.'));
+		}
+
+		if ((!empty($profile['hidewall']) || $this->config->get('udp', 'gateway_enabled', true)) && !$mayView) {
 			$this->baseUrl->redirect('profile/' . $profile['nickname'] . '/restricted');
 		}
 

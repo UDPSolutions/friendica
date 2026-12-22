@@ -83,6 +83,10 @@ function message_post()
 		case -4:
 			DI::sysmsg()->addNotice(DI::l10n()->t('Message collection failure.'));
 			break;
+
+		case -5: // UDP
+			DI::sysmsg()->addNotice(DI::l10n()->t('You\'re taking a break from this person. End the break on their contact page to send them a message.'));
+			break;
 	}
 
 	// fake it to go back to the input form if no recipient listed

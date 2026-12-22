@@ -12,12 +12,16 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Friendica\Core\Renderer;
 use Friendica\DI;
+use Friendica\Model\Contact;
 use Friendica\Model\User;
 use Friendica\Module\BaseAdmin;
+use Friendica\Module\Udp\Directory;
 use Friendica\Network\HTTPClient\Client\HttpClientAccept;
 use Friendica\Network\HTTPClient\Client\HttpClientRequest;
+use Friendica\UDP\Federation\PersonAccess;
 use Friendica\UDP\PairingRequest;
 use Friendica\UDP\PendingFollow;
+use Friendica\Util\Strings;
 
 /**
  * Admin UI for pairing two UDP Social nodes.
@@ -176,6 +180,14 @@ class NodePair extends BaseAdmin
 			DI::baseUrl()->redirect('admin/node-pair');
 		}
 
+		if ($action === 'people') {
+			$domain = strtolower(trim($request['domain'] ?? ''));
+			$return = 'admin/node-pair/people?domain=' . urlencode($domain);
+			self::checkFormSecurityTokenRedirectOnError('/' . $return, 'admin_node_pair_people');
+			$this->savePeople($domain, $request);
+			DI::baseUrl()->redirect($return);
+		}
+
 		if ($action === 'remove') {
 			self::checkFormSecurityTokenRedirectOnError('/admin/node-pair', 'admin_node_pair_remove');
 
@@ -282,6 +294,10 @@ class NodePair extends BaseAdmin
 		parent::content();
 
 		$action     = $this->parameters['action'] ?? '';
+		if ($action === 'people') {
+			return $this->peopleContent(strtolower(trim($request['domain'] ?? '')));
+		}
+
 		$qr_payload = '';
 		$qr_svg     = '';
 
@@ -356,6 +372,117 @@ class NodePair extends BaseAdmin
 			'$form_security_token_add'       => self::getFormSecurityToken('admin_node_pair_add'),
 			'$form_security_token_bulk_add'  => self::getFormSecurityToken('admin_node_pair_bulk_add'),
 			'$baseurl'                    => (string) DI::baseUrl(),
+		]);
+	}
+
+	private function isConnected(string $domain): bool
+	{
+		return $domain !== '' && DI::dba()->exists('udp_allowlist', [
+			'slot_domain'    => DI::baseUrl()->getHost(),
+			'allowed_domain' => $domain,
+		]);
+	}
+
+	private function savePeople(string $domain, array $request): void
+	{
+		if (!$this->isConnected($domain)) {
+			DI::sysmsg()->addNotice(DI::l10n()->t('That node isn\'t connected to yours.'));
+			DI::baseUrl()->redirect('admin/node-pair');
+		}
+
+		// Start from what's stored, so people missing from the form keep their setting.
+		$people = PersonAccess::settings($domain)['people'];
+		foreach ((array) ($request['person'] ?? []) as $hexUrl => $level) {
+			$url = ctype_xdigit((string) $hexUrl) && strlen((string) $hexUrl) % 2 === 0 ? hex2bin((string) $hexUrl) : '';
+			if ($url) {
+				$people[$url] = (string) $level;
+			}
+		}
+
+		$handle = trim($request['new_handle'] ?? '');
+		if ($handle !== '') {
+			$target  = PairingRequest::parseTarget(str_contains(ltrim($handle, '@'), '@') ? $handle : ltrim($handle, '@') . '@' . $domain);
+			$contact = $target && $target[0] && $target[1] === $domain ? Contact::getByURL($target[0] . '@' . $domain, null, ['url']) : [];
+			if (empty($contact['url'])) {
+				DI::sysmsg()->addNotice(DI::l10n()->t('We couldn\'t find %s on %s. Your other changes were saved.', $handle, $domain));
+			} else {
+				$people[Strings::normaliseLink($contact['url'])] = (string) ($request['new_level'] ?? PersonAccess::LEVEL_DEFAULT);
+			}
+		}
+
+		PersonAccess::save($domain, (string) ($request['profiles'] ?? ''), $people);
+
+		if (PersonAccess::settings($domain)['synced'] || PersonAccess::announce($domain)) {
+			DI::sysmsg()->addInfo(DI::l10n()->t('Your settings have been saved.'));
+			return;
+		}
+		DI::sysmsg()->addInfo(DI::l10n()->t('Your settings have been saved on this server, but %s hasn\'t confirmed yet.', $domain));
+	}
+
+	private function peopleContent(string $domain): string
+	{
+		if (!$this->isConnected($domain)) {
+			DI::sysmsg()->addNotice(DI::l10n()->t('That node isn\'t connected to yours.'));
+			DI::baseUrl()->redirect('admin/node-pair');
+		}
+
+		$settings = PersonAccess::settings($domain);
+
+		// Everyone we know of there: our members' contacts, their public directory, saved settings.
+		$people   = [];
+		$contacts = DI::dba()->selectToArray('contact', ['nurl', 'name', 'nick'], [
+			"`uid` != 0 AND NOT `self` AND NOT `pending` AND NOT `deleted` AND `rel` != ? AND `contact-type` = ? AND `nurl` LIKE ?",
+			Contact::NOTHING,
+			Contact::TYPE_PERSON, 'http://' . str_replace('_', '\\_', $domain) . '/%',
+		]);
+		foreach ($contacts as $contact) {
+			$members = ($people[$contact['nurl']]['members'] ?? 0) + 1;
+
+			$people[$contact['nurl']] = ['name' => $contact['name'], 'nick' => $contact['nick'], 'members' => $members];
+		}
+		foreach (Directory::fetchRemoteDirectory($domain) as $user) {
+			if (strtolower(parse_url($user['url'] ?? '', PHP_URL_HOST) ?: '') === $domain) {
+				$people += [Strings::normaliseLink($user['url']) => ['name' => $user['name'] ?? '', 'nick' => $user['nickname'] ?? '']];
+			}
+		}
+		foreach (array_keys($settings['people']) as $nurl) {
+			$people += [$nurl => ['name' => '', 'nick' => basename($nurl)]];
+		}
+
+		$rows = [];
+		foreach ($people as $nurl => $person) {
+			$rows[] = [
+				'key'    => bin2hex($nurl),
+				'name'   => $person['name'] ?: $person['nick'],
+				'handle' => '@' . $person['nick'] . '@' . $domain,
+				'level'  => $settings['people'][$nurl] ?? PersonAccess::LEVEL_DEFAULT,
+				// How many of our members a pause would cut off from this person
+				'connected' => empty($person['members']) ? '' : $this->tt('Connected to %d of your members', 'Connected to %d of your members', $person['members']),
+			];
+		}
+		usort($rows, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+
+		$l10n = DI::l10n();
+		return Renderer::replaceMacros(Renderer::getMarkupTemplate('admin/node_people.tpl'), [
+			'$page'     => $l10n->t('People on %s', $domain),
+			'$domain'   => $domain,
+			'$profiles' => $settings['profiles'],
+			'$modes'    => [
+				PersonAccess::PROFILES_FRIENDS  => $l10n->t('Friends only: people see the profiles of members they\'re connected to'),
+				PersonAccess::PROFILES_EVERYONE => $l10n->t('Everyone on that node, except for members who chose to be seen by friends only'),
+				PersonAccess::PROFILES_CHOSEN   => $l10n->t('Only people I choose below'),
+			],
+			'$levels'   => [
+				PersonAccess::LEVEL_DEFAULT    => $l10n->t('Same as everyone there'),
+				PersonAccess::LEVEL_PROFILE    => $l10n->t('Can see profiles'),
+				PersonAccess::LEVEL_NO_PROFILE => $l10n->t('Can\'t see profiles'),
+				PersonAccess::LEVEL_PAUSED     => $l10n->t('Paused for everyone here'),
+			],
+			'$people'       => $rows,
+			'$paired'       => PairingRequest::isPaired($domain),
+			'$synced'       => $settings['synced'],
+			'$baseurl'      => (string) DI::baseUrl(),
+			'$form_security_token' => self::getFormSecurityToken('admin_node_pair_people'),
 		]);
 	}
 

@@ -3,6 +3,7 @@
 namespace Friendica\UDP\Federation;
 
 use Friendica\Object\Search\ContactResult;
+use Friendica\Network\HTTPException\ForbiddenException;
 use Friendica\Object\Search\ResultList;
 use Friendica\Util\HTTPSignature;
 
@@ -113,6 +114,9 @@ class Filter
 
 		$signer = HTTPSignature::getSigner('', $server);
 		$this->gateway->checkInbound($signer ? (parse_url($signer, PHP_URL_HOST) ?? '') : '');
+		if ($signer && PersonAccess::isPaused($signer)) {
+			throw new ForbiddenException();
+		}
 	}
 
 	/**

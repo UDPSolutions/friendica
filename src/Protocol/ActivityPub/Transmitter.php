@@ -2341,6 +2341,11 @@ class Transmitter
 	 */
 	public static function sendActivity(string $activity, string $target, int $uid, string $id = ''): bool
 	{
+		// UDP: no follow requests to someone the admin has paused.
+		if ($activity === 'Follow' && \Friendica\UDP\Federation\PersonAccess::isPaused($target)) {
+			return false;
+		}
+
 		$profile = APContact::getByURL($target);
 		if (empty($profile['inbox'])) {
 			DI::logger()->warning('No inbox found for target', ['target' => $target, 'profile' => $profile]);
