@@ -13,6 +13,7 @@ use Friendica\BaseModule;
 use Friendica\Core\Renderer;
 use Friendica\Database\DBA;
 use Friendica\Model\User;
+use Friendica\Security\UdpThrottle;
 use Friendica\Util\DateTimeFormat;
 use Friendica\Util\Strings;
 use Friendica\Navigation\SystemMessages;
@@ -29,9 +30,12 @@ use Psr\Log\LoggerInterface;
  */
 final class LostPass extends BaseModule
 {
+	const RESEND_INTERVAL = '2 minutes';
+
 	private SystemMessages $sysMessages;
 	private IManageConfigValues $config;
 	private Emailer $emailer;
+	private UdpThrottle $throttle;
 
 	/**
 	 * Initialize the module
@@ -45,16 +49,18 @@ final class LostPass extends BaseModule
 	 * @param SystemMessages $sysMessages
 	 * @param IManageConfigValues $config
 	 * @param Emailer $emailer
+	 * @param UdpThrottle $throttle
 	 * @param array $server
 	 * @param array $parameters
 	 */
-	public function __construct(L10n $l10n, BaseURL $baseUrl, Arguments $args, LoggerInterface $logger, Profiler $profiler, Response $response, SystemMessages $sysMessages, IManageConfigValues $config, Emailer $emailer, array $server, array $parameters = [])
+	public function __construct(L10n $l10n, BaseURL $baseUrl, Arguments $args, LoggerInterface $logger, Profiler $profiler, Response $response, SystemMessages $sysMessages, IManageConfigValues $config, Emailer $emailer, UdpThrottle $throttle, array $server, array $parameters = [])
 	{
 		parent::__construct($l10n, $baseUrl, $args, $logger, $profiler, $response, $server, $parameters);
 
 		$this->sysMessages = $sysMessages;
 		$this->config      = $config;
 		$this->emailer     = $emailer;
+		$this->throttle    = $throttle;
 	}
 
 	/**
@@ -65,28 +71,51 @@ final class LostPass extends BaseModule
 	 */
 	protected function post(array $request = [])
 	{
+		self::checkFormSecurityTokenRedirectOnError('lostpass', 'lostpass');
+
 		$loginame = trim($request['login-name'] ?? '');
 		if (!$loginame) {
-			$this->baseUrl->redirect();
+			$this->baseUrl->redirect('lostpass');
 		}
 
-		$condition = ['(`email` = ? OR `nickname` = ?) AND `verified` AND NOT `blocked` AND NOT `account_removed` AND NOT `account_expired`', $loginame, $loginame];
-		$user      = DBA::selectFirst('user', ['uid', 'username', 'nickname', 'email', 'language'], $condition);
-		if (!DBA::isResult($user)) {
-			$this->sysMessages->addNotice($this->l10n->t('No valid account found.'));
-			$this->baseUrl->redirect();
+		if (!$this->throttle->allowMailRequest()) {
+			$this->sysMessages->addNotice($this->l10n->t('Too many requests. Please wait an hour and try again.'));
+			$this->baseUrl->redirect('login');
 		}
 
+		// uid 0 is the internal system account. It has no mailbox and must never get a token.
+		$condition = ['(`email` = ? OR `nickname` = ?) AND `uid` != 0 AND `verified` AND NOT `blocked` AND NOT `account_removed` AND NOT `account_expired`', $loginame, $loginame];
+		$user      = DBA::selectFirst('user', ['uid', 'username', 'nickname', 'email', 'language', 'pwdreset_time'], $condition);
+		if (DBA::isResult($user) && !empty($user['email'])) {
+			$recent = !empty($user['pwdreset_time']) && $user['pwdreset_time'] > DateTimeFormat::utc('now - ' . self::RESEND_INTERVAL);
+			if (!$recent && $this->throttle->allowMailToAccount($user['uid'])) {
+				try {
+					$this->sendResetLink($user);
+				} catch (\Throwable $e) {
+					$this->logger->warning('Password reset email failed', ['uid' => $user['uid'], 'error' => $e->getMessage()]);
+				}
+			}
+		}
+
+		// Same answer whether or not the account exists. A notice, because signed-out visitors
+		// are never shown infos.
+		$this->sysMessages->addNotice($this->l10n->t('If that account exists, we\'ve emailed it a link to reset the password. It may take a minute to arrive, so check your spam folder too.'));
+		$this->baseUrl->redirect('login');
+	}
+
+	/**
+	 * Store a new reset token for the user and email the link
+	 *
+	 * @param array $user needs uid, username, nickname, email, language
+	 */
+	private function sendResetLink(array $user): void
+	{
 		$pwdreset_token = Strings::getRandomHex(32);
 
-		$fields = [
+		DBA::update('user', [
 			'pwdreset'      => hash('sha256', $pwdreset_token),
 			'pwdreset_time' => DateTimeFormat::utcNow(),
-		];
-		$result = DBA::update('user', $fields, ['uid' => $user['uid']]);
-		if ($result) {
-			$this->sysMessages->addInfo($this->l10n->t('Password reset request issued. Check your email.'));
-		}
+		], ['uid' => $user['uid']]);
 
 		$sitename  = $this->config->get('config', 'sitename');
 		$resetlink = $this->baseUrl . '/lostpass/' . $pwdreset_token;
@@ -113,7 +142,6 @@ final class LostPass extends BaseModule
 			->build();
 
 		$this->emailer->send($email);
-		$this->baseUrl->redirect();
 	}
 
 	/**
@@ -166,6 +194,9 @@ final class LostPass extends BaseModule
 			'$desc'   => $this->l10n->t('Enter your email address and submit to have your password reset. Then check your email for further instructions.'),
 			'$name'   => $this->l10n->t('Nickname or email'),
 			'$submit' => $this->l10n->t('Reset my password'),
+			// Rendered by the template: signed-out visitors get no ping-driven notices.
+			'$notices'             => $this->sysMessages->flushNotices(),
+			'$form_security_token' => self::getFormSecurityToken('lostpass'),
 		]);
 
 		return $o;

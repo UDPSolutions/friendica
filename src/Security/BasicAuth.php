@@ -28,6 +28,10 @@ class BasicAuth
 	 * @var array
 	 */
 	protected static $current_token = [];
+	/**
+	 * @var bool UDP: this request's wrong password was already counted
+	 */
+	private static $failure_counted = false;
 
 	/**
 	 * Get current user id, returns 0 if $login is set to false and not logged in.
@@ -137,6 +141,12 @@ class BasicAuth
 			'user_record'   => null,
 		];
 
+		// UDP: the web login's guessing limits apply here too. Requests without credentials are
+		// ordinary anonymous API calls and are never counted.
+		$login    = trim($user);
+		$throttle = ($login !== '' && $password !== '') ? DI::getDice()->create(UdpThrottle::class) : null;
+		$blocked  = $throttle && $throttle->isLoginBlocked($login, UdpThrottle::CHANNEL_API);
+
 		$eventDispatcher = DI::eventDispatcher();
 
 		/**
@@ -144,11 +154,15 @@ class BasicAuth
 		 * Addons should never set 'authenticated' except to indicate success - as hooks may be chained
 		 * and later addons should not interfere with an earlier one that succeeded.
 		 */
-		$addon_auth = $eventDispatcher->dispatch(
-			new ArrayFilterEvent(ArrayFilterEvent::ACCOUNT_AUTHENTICATE, $addon_auth),
-		)->getArray();
+		if (!$blocked) {
+			$addon_auth = $eventDispatcher->dispatch(
+				new ArrayFilterEvent(ArrayFilterEvent::ACCOUNT_AUTHENTICATE, $addon_auth),
+			)->getArray();
+		}
 
-		if ($addon_auth['authenticated'] && !empty($addon_auth['user_record'])) {
+		if ($blocked) {
+			$record = [];
+		} elseif ($addon_auth['authenticated'] && !empty($addon_auth['user_record'])) {
 			$record = $addon_auth['user_record'];
 		} else {
 			try {
@@ -156,6 +170,12 @@ class BasicAuth
 				$record  = DBA::selectFirst('user', [], ['uid' => $user_id]);
 			} catch (Exception $ex) {
 				$record = [];
+
+				// A single request can get here more than once; count it once.
+				if ($throttle && !self::$failure_counted) {
+					self::$failure_counted = true;
+					$throttle->countFailedLogin($login, UdpThrottle::CHANNEL_API);
+				}
 			}
 		}
 

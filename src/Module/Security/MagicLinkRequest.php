@@ -16,6 +16,7 @@ use Friendica\Database\DBA;
 use Friendica\DI;
 use Friendica\Module\Response;
 use Friendica\Navigation\SystemMessages;
+use Friendica\Security\UdpThrottle;
 use Friendica\Util\DateTimeFormat;
 use Friendica\Util\Profiler;
 use Psr\Log\LoggerInterface;
@@ -25,7 +26,8 @@ use Psr\Log\LoggerInterface;
  *
  * Sends a magic link (MagicLogin) to an existing account. The response is the same
  * whether or not the account exists, so the form can't be used to discover accounts.
- * Requests are limited to one per account every RESEND_INTERVAL.
+ * Requests are limited to one per account every RESEND_INTERVAL, plus the hourly limits in
+ * UdpThrottle (shared with /lostpass).
  */
 final class MagicLinkRequest extends BaseModule
 {
@@ -33,10 +35,12 @@ final class MagicLinkRequest extends BaseModule
 
 	private SystemMessages $sysMessages;
 	private IHandleUserSessions $session;
+	private UdpThrottle $throttle;
 
 	public function __construct(
 		SystemMessages $sysMessages,
 		IHandleUserSessions $session,
+		UdpThrottle $throttle,
 		L10n $l10n,
 		BaseURL $baseUrl,
 		Arguments $args,
@@ -50,6 +54,7 @@ final class MagicLinkRequest extends BaseModule
 
 		$this->sysMessages = $sysMessages;
 		$this->session     = $session;
+		$this->throttle    = $throttle;
 	}
 
 	protected function post(array $request = [])
@@ -62,6 +67,11 @@ final class MagicLinkRequest extends BaseModule
 
 		$login = trim($request['login'] ?? '');
 		if ($login !== '') {
+			if (!$this->throttle->allowMailRequest()) {
+				$this->sysMessages->addNotice($this->t('Too many requests. Please wait an hour and try again.'));
+				$this->baseUrl->redirect('login');
+			}
+
 			$user = DBA::selectFirst(
 				'user',
 				['uid', 'username', 'nickname', 'email', 'language', 'pwdreset_time'],
@@ -73,7 +83,7 @@ final class MagicLinkRequest extends BaseModule
 				$recent = !empty($user['pwdreset_time']) && $user['pwdreset_time'] > DateTimeFormat::utc('now - ' . self::RESEND_INTERVAL);
 				if ($recent) {
 					$this->logger->info('Sign-in link request throttled', ['uid' => $user['uid']]);
-				} else {
+				} elseif ($this->throttle->allowMailToAccount($user['uid'])) {
 					try {
 						MagicLogin::sendLoginLink($user);
 						$this->logger->info('Sign-in link sent', ['uid' => $user['uid']]);
@@ -84,7 +94,8 @@ final class MagicLinkRequest extends BaseModule
 			}
 		}
 
-		$this->sysMessages->addInfo($this->t('If that account exists, we\'ve emailed it a sign-in link. It may take a minute to arrive — check your spam folder too.'));
+		// A notice, because signed-out visitors are never shown infos.
+		$this->sysMessages->addNotice($this->t('If that account exists, we\'ve emailed it a sign-in link. It may take a minute to arrive — check your spam folder too.'));
 		$this->baseUrl->redirect('login');
 	}
 

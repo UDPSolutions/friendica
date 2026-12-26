@@ -59,6 +59,8 @@ class Authentication
 	private $appHelper;
 	/** @var string */
 	private $remoteAddress;
+	/** @var UdpThrottle */
+	private $throttle;
 
 	/**
 	 * Sets the X-Account-Management-Status header
@@ -85,6 +87,7 @@ class Authentication
 	 * @param IHandleUserSessions         $session
 	 * @param IManagePersonalConfigValues $pConfig
 	 * @param Request                     $request
+	 * @param UdpThrottle                 $throttle
 	 */
 	public function __construct(
 		IManageConfigValues $config,
@@ -97,7 +100,8 @@ class Authentication
 		IHandleUserSessions $session,
 		IManagePersonalConfigValues $pConfig,
 		AppHelper $appHelper,
-		Request $request
+		Request $request,
+		UdpThrottle $throttle
 	) {
 		$this->config        = $config;
 		$this->mode          = $mode;
@@ -110,6 +114,7 @@ class Authentication
 		$this->pConfig       = $pConfig;
 		$this->appHelper     = $appHelper;
 		$this->remoteAddress = $request->getRemoteAddress();
+		$this->throttle      = $throttle;
 	}
 
 	/**
@@ -254,6 +259,12 @@ class Authentication
 	{
 		$record = null;
 
+		// UDP: limit password guessing
+		if ($this->throttle->isLoginBlocked($username)) {
+			DI::sysmsg()->addNotice($this->l10n->t('Too many sign-in attempts. Please wait a while and try again, or use "Email me a sign-in link".'));
+			$this->baseUrl->redirect('login');
+		}
+
 		try {
 			$record = $this->dba->selectFirst(
 				'user',
@@ -262,6 +273,7 @@ class Authentication
 			);
 		} catch (Exception $e) {
 			$this->logger->warning('authenticate: failed login attempt', ['action' => 'login', 'username' => $username, 'ip' => $this->remoteAddress]);
+			$this->throttle->countFailedLogin($username);
 			DI::sysmsg()->addNotice($this->l10n->t('Login failed. Please check your credentials.'));
 			$this->baseUrl->redirect();
 		}
