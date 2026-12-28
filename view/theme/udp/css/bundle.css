@@ -920,6 +920,18 @@ a:has(img.has-alt-description)::after {
   }
 }
 
+/* Nobody can drag files on a phone, and the message isn't tappable: the camera button is the way in */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .dropzone .dz-message {
+    display: none;
+  }
+}
+
+/* Upload progress strip: no empty bordered box when nothing is uploading */
+[id^="dz-preview-"]:empty {
+  display: none;
+}
+
 /*
     Colorbox Core Style:
     The following CSS is consistent between example themes and should not be altered.
