@@ -5404,6 +5404,68 @@ function dzSniffType(bytes) {
 	return '';
 }
 
+// UDP: posting while a photo or video is still uploading would publish the
+// "[!upload-...]" placeholder. Hold the submit, then send it once uploads finish.
+var dzSubmitGuard = (function() {
+	var tracked = []; // {dz, textareaId}
+	var held    = []; // {form, button, label, files}
+
+	function pendingFiles(form) {
+		var files = [];
+		tracked.forEach(function(t) {
+			var textarea = document.getElementById(t.textareaId);
+			if (!textarea || textarea.form !== form) return;
+			files = files.concat(t.dz.files.filter(function(f) {
+				return [Dropzone.ADDED, Dropzone.QUEUED, Dropzone.UPLOADING].indexOf(f.status) !== -1;
+			}));
+		});
+		return files;
+	}
+
+	// Capture phase on document: runs before any of the forms' own submit handlers.
+	document.addEventListener('submit', function(e) {
+		var form  = e.target;
+		var files = pendingFiles(form);
+		if (!files.length) return;
+
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		if (held.some(function(h) { return h.form === form; })) return;
+
+		var button = e.submitter || Array.prototype.find.call(form.elements, function(el) { return el.type === 'submit'; });
+		if (!button) return;
+		held.push({form: form, button: button, label: button.innerHTML, files: files});
+		button.disabled  = true;
+		button.innerHTML = '<i class="fa fa-spinner fa-spin fa-fw" aria-hidden="true"></i> Waiting for upload…';
+	}, true);
+
+	function release() {
+		held = held.filter(function(h) {
+			var pending = pendingFiles(h.form);
+			if (pending.length) {
+				// Include anything added since the tap
+				pending.forEach(function(f) { if (h.files.indexOf(f) === -1) h.files.push(f); });
+				return true;
+			}
+			h.button.disabled  = false;
+			h.button.innerHTML = h.label;
+			// If an upload failed, leave the post open so the error can be seen
+			if (h.form.isConnected && h.files.every(function(f) { return f.status === Dropzone.SUCCESS; })) {
+				h.button.click();
+			}
+			return false;
+		});
+	}
+
+	return {
+		track: function(dz, textareaId) {
+			tracked.push({dz: dz, textareaId: textareaId});
+			// Fires after success, error and cancel. Deferred so the placeholder is replaced first.
+			dz.on('complete', function() { setTimeout(release, 0); });
+		}
+	};
+})();
+
 var DzFactory = function (max_imagesize) {
 
 	// Resolve the effective MIME type: browser-reported first, magic-byte sniff second.
@@ -5700,6 +5762,7 @@ var DzFactory = function (max_imagesize) {
 	this.setupDropzone = function(dropSelector, textareaElementId, clickableSelector, previewsContainerId) {
 		const self = this;
 		var dropzone = this.createDropzone(dropSelector, textareaElementId, clickableSelector, previewsContainerId);
+		dzSubmitGuard.track(dropzone, textareaElementId);
 		$(dropSelector).on('paste', function(event) {
 			self.copyPaste(event, dropzone);
 		});
