@@ -78,6 +78,7 @@ concat_with_newlines "$OUT_JS" \
   "$FRIO/js/hovercard.js" \
   "$FRIO/js/textedit.js" \
   "vendor/enyo/dropzone/dist/min/dropzone.min.js" \
+  "$VIEW/js/video-shrink.js" \
   "$VIEW/js/dropzone-factory.js" \
   "$VIEW/js/fancybox/jquery.fancybox.min.js" \
   "$VIEW/js/fancybox/fancybox.config.js" \

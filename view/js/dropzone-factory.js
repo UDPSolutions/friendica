@@ -53,6 +53,31 @@ var DzFactory = function (max_imagesize) {
 		return file.type || file._sniffedType || '';
 	}
 
+	// Whether the compose form's "Keep full-resolution original" box is ticked.
+	function keepOriginal(dropSelector) {
+		var dropzoneEl = document.querySelector(dropSelector);
+		var scope      = (dropzoneEl && dropzoneEl.closest('form')) || document;
+		var el         = scope.querySelector('[name="keep_original"]');
+		return !!(el && el.checked);
+	}
+
+	// Show a line of text on a file's preview card; empty text removes it.
+	function setStatus(file, text) {
+		if (!file.previewElement) return;
+		var el = file.previewElement.querySelector('.udp-dz-status');
+		if (!text) {
+			if (el) el.remove();
+			return;
+		}
+		if (!el) {
+			el = document.createElement('div');
+			el.className = 'udp-dz-status';
+			el.setAttribute('role', 'status');
+			file.previewElement.appendChild(el);
+		}
+		el.textContent = text;
+	}
+
 	this.createDropzone = function(dropSelector, textareaElementId, clickableSelector, previewsContainerId) {
 		return new Dropzone(dropSelector, {
 			paramName: 'userfile',
@@ -77,6 +102,24 @@ var DzFactory = function (max_imagesize) {
 			retryChunks: true,
 			retryChunksLimit: 3,
 			parallelChunkUploads: false,  // sequential chunks simplify server-side assembly
+			// UDP: shrink videos to 720p on the device first. Falls back to the original
+			// file, which the server then converts.
+			transformFile: function(file, done) {
+				if (!effectiveType(file).match(/^video\//)
+					|| typeof UdpVideoShrink === 'undefined' || !UdpVideoShrink.supported()
+					|| keepOriginal(dropSelector)) {
+					done(file);
+					return;
+				}
+				var canceled = function() { return file.status !== Dropzone.UPLOADING; };
+				setStatus(file, 'Preparing video…');
+				UdpVideoShrink.shrink(file, function(p) {
+					setStatus(file, 'Preparing video… ' + Math.round(p * 100) + '%');
+				}, canceled).then(function(result) {
+					setStatus(file, '');
+					if (!canceled()) done(result);
+				});
+			},
 			dictDefaultMessage: dzStrings.dictDefaultMessage,
 			dictFallbackMessage: dzStrings.dictFallbackMessage,
 			dictFallbackText: dzStrings.dictFallbackText,
@@ -147,8 +190,7 @@ var DzFactory = function (max_imagesize) {
 						var el = scope.querySelector('[name="' + field + '"]');
 						formData.append(field, el ? el.value : '');
 					});
-					var keepOrigEl = scope.querySelector('[name="keep_original"]');
-					formData.append('keep_original', (keepOrigEl && keepOrigEl.checked) ? '1' : '0');
+					formData.append('keep_original', keepOriginal(dropSelector) ? '1' : '0');
 				});
 
 				this.on("chunksUploaded", function(file, done) {

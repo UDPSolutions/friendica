@@ -150,6 +150,7 @@
 	{{/if}}
 	<script type="text/javascript" src="view/theme/frio/js/textedit.js?v={{$VERSION}}"></script>
 	<script type="text/javascript" src="vendor/enyo/dropzone/dist/min/dropzone.min.js?v={{$VERSION}}"></script>
+	<script type="text/javascript" src="view/js/video-shrink.js?v={{$VERSION}}"></script>
 	<script type="text/javascript" src="view/js/dropzone-factory.js?v={{$VERSION}}"></script>
 	<script type="text/javascript"> const dzFactory = new DzFactory({{$max_imagesize}});</script>
 	<script type="text/javascript" src="view/js/fancybox/jquery.fancybox.min.js?v={{$VERSION}}"></script>
