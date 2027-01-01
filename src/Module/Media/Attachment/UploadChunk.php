@@ -25,10 +25,14 @@ use Friendica\Model\User;
 use Friendica\Module\Response;
 use Friendica\Object\Image;
 use Friendica\Util\Profiler;
+use Friendica\Util\UdpVideo;
 use Psr\Log\LoggerInterface;
 
 class UploadChunk extends BaseModule
 {
+	/** Largest video repackaged during the upload request itself. */
+	const MAX_REMUX_BYTES = 500 * 1024 * 1024;
+
 	private UserSession $userSession;
 	private IManageConfigValues $config;
 
@@ -123,6 +127,26 @@ class UploadChunk extends BaseModule
 			$mimeType = 'video/mp4';
 		}
 
+		// Repackage phone videos right away so they start quickly even before the
+		// 720p copy is ready. Copies streams only; the worker handles bigger files.
+		$fileSize       = (int) filesize($assembledPath);
+		$storePath      = $assembledPath;
+		$needsTranscode = false;
+		$queueWorker    = false;
+		if ($isVideo) {
+			$probe          = UdpVideo::probe($assembledPath);
+			$needsTranscode = $probe !== null && UdpVideo::needsTranscode($probe);
+
+			if (in_array($codec, ['h264', 'hevc'])
+				&& $fileSize <= self::MAX_REMUX_BYTES
+				&& UdpVideo::remux($assembledPath, $uploadDir . '/remuxed.mp4')) {
+				$storePath = $uploadDir . '/remuxed.mp4';
+				$mimeType  = 'video/mp4';
+				$fileName  = UdpVideo::mp4Name($fileName);
+			}
+			$queueWorker = $needsTranscode || $storePath === $assembledPath;
+		}
+
 		// Generate a thumbnail synchronously (~1s) so the media card populates
 		// immediately, before the async transcode completes.
 		$thumbResourceId = '';
@@ -144,7 +168,19 @@ class UploadChunk extends BaseModule
 			$denyGid  = $acl->toString($request['circle_deny']   ?? '');
 		}
 
-		$newId = Attach::storeFile($assembledPath, $owner['uid'], $fileName, $mimeType, $allowCid, $allowGid, $denyCid, $denyGid);
+		$newId = Attach::storeFile($storePath, $owner['uid'], $fileName, $mimeType, $allowCid, $allowGid, $denyCid, $denyGid);
+
+		// "Keep full-resolution original": the worker replaces the feed file, so store
+		// a second copy. Visible to the owner only, listed in their media library.
+		if ($newId !== false && $needsTranscode && ($request['keep_original'] ?? '') === '1') {
+			$originalName = preg_replace('/(\.[^.]+)?$/', ' (original)$1', $fileName, 1);
+			$originalId   = Attach::storeFile($storePath, $owner['uid'], $originalName, $mimeType, '<' . $owner['id'] . '>');
+			if ($originalId !== false) {
+				UdpMedia::create($owner['uid'], UdpMedia::TYPE_VIDEO, UdpMedia::REF_ATTACH, (int) $originalId, '', '', $thumbResourceId);
+			} else {
+				$this->logger->warning('UDP: could not store video original', ['attach_id' => $newId]);
+			}
+		}
 
 		// Clean up temp directory
 		foreach (glob($uploadDir . '/*') as $f) {
@@ -160,9 +196,11 @@ class UploadChunk extends BaseModule
 		$udpMediaType = str_starts_with($mimeType, 'audio/') ? UdpMedia::TYPE_AUDIO : UdpMedia::TYPE_VIDEO;
 		$udpMediaId   = UdpMedia::create($owner['uid'], $udpMediaType, UdpMedia::REF_ATTACH, (int) $newId, '', '', $thumbResourceId);
 
-		// Queue async transcode for video files that aren't already H.264
-		if ($isVideo && $codec !== 'h264' && $udpMediaId !== false) {
-			Worker::add(Worker::PRIORITY_LOW, 'UdpTranscodeVideo', (int) $newId, (int) $udpMediaId);
+		// Make the 720p copy soon after posting. Long videos go to LOW, which is
+		// allowed to run for longer before the worker is considered stuck.
+		if ($queueWorker && $udpMediaId !== false) {
+			$priority = $fileSize <= self::MAX_REMUX_BYTES ? Worker::PRIORITY_MEDIUM : Worker::PRIORITY_LOW;
+			Worker::add($priority, 'UdpTranscodeVideo', (int) $newId, (int) $udpMediaId);
 		}
 
 		$this->jsonExit(['ok' => true, 'id' => $newId]);

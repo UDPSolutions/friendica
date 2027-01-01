@@ -7,6 +7,7 @@
 
 namespace Friendica\Module\Api\Mastodon;
 
+use Friendica\Core\Worker;
 use Friendica\DI;
 use Friendica\Model\Attach;
 use Friendica\Model\Contact;
@@ -73,6 +74,10 @@ class Media extends BaseApi
 		$id = Attach::storeFile($tempFileName, self::getCurrentUserID(), $fileName, $request['file']['type'], '<' . Contact::getPublicIdByUserId(self::getCurrentUserID()) . '>');
 		@unlink($tempFileName);
 		$this->logger->info('Uploaded media', ['id' => $id]);
+		// UDP: videos from apps get the same 720p copy as browser uploads
+		if ($id !== false && $type === Post\Media::VIDEO) {
+			Worker::add(Worker::PRIORITY_MEDIUM, 'UdpTranscodeVideo', (int) $id, 0);
+		}
 		$this->jsonExit(DI::mstdnAttachment()->createFromAttach($id));
 	}
 

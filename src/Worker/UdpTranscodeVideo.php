@@ -2,16 +2,17 @@
 
 // UDP Social — async video transcode worker (Cat2 — new file)
 //
-// Transcodes a stored video attachment to H.264/AAC MP4 in-place.
-// Queued by UploadChunk after every non-H.264 video upload.
+// Replaces a stored video attachment with its feed copy: H.264/AAC MP4, 720p or
+// smaller, capped bitrate (limits live in UdpVideo). Queued after video uploads;
+// safe to run on any attachment, since videos that are already fine are skipped.
 //
 // Arguments: $attachId (int), $udpMediaId (int)
 //
 // The attach row already exists in the database and the file is already
 // stored in the configured storage backend. This worker:
 //   1. Reads the file from storage to a temp path
-//   2. Probes codec with ffprobe — exits early if already H.264
-//   3. Transcodes to H.264/AAC MP4 with ffmpeg
+//   2. Probes it — exits early if already small and quick to start
+//   3. Transcodes it, or only repackages it if just the index is misplaced
 //   4. Writes the transcoded bytes back to the same storage reference
 //   5. Updates the attach row metadata (filetype, filename, filesize)
 
@@ -23,6 +24,7 @@ use Friendica\DI;
 use Friendica\Model\Attach;
 use Friendica\Model\Item;
 use Friendica\Util\DateTimeFormat;
+use Friendica\Util\UdpVideo;
 
 class UdpTranscodeVideo
 {
@@ -61,47 +63,26 @@ class UdpTranscodeVideo
 		file_put_contents($srcPath, $data);
 		unset($data);
 
-		// Probe codec
-		$codec = trim((string) shell_exec(
-			escapeshellarg($ffprobe)
-			. ' -v quiet -select_streams v:0'
-			. ' -show_entries stream=codec_name -of csv=p=0 '
-			. escapeshellarg($srcPath)
-			. ' 2>/dev/null'
-		));
-
-		if (empty($codec)) {
-			// No video stream — nothing to transcode
-			self::cleanup($tmpDir);
-			return;
-		}
-
-		if ($codec === 'h264') {
-			// Already H.264 — no work needed
+		$probe = UdpVideo::probe($srcPath);
+		if ($probe === null) {
+			// No video stream — nothing to do
 			self::cleanup($tmpDir);
 			return;
 		}
 
 		$outPath = $tmpDir . '/output.mp4';
-		// nice -n 19 + ionice -c 3 keep the transcode from competing with web requests
-		exec(
-			'nice -n 19 ionice -c 3 '
-			. escapeshellarg($ffmpeg)
-			. ' -i ' . escapeshellarg($srcPath)
-			. ' -c:v libx264 -preset fast -crf 23'
-			. ' -c:a aac -map 0:v -map 0:a?'
-			. ' -movflags +faststart '
-			. escapeshellarg($outPath)
-			. ' 2>/dev/null',
-			$cmdOut,
-			$exitCode
-		);
+		if (UdpVideo::needsTranscode($probe)) {
+			$done = UdpVideo::transcode($srcPath, $outPath);
+		} elseif (!UdpVideo::isFastStart($srcPath)) {
+			$done = UdpVideo::remux($srcPath, $outPath);
+		} else {
+			// Already small and quick to start
+			self::cleanup($tmpDir);
+			return;
+		}
 
-		if ($exitCode !== 0 || !file_exists($outPath) || filesize($outPath) === 0) {
-			$logger->warning('UDP transcode: ffmpeg failed', [
-				'attach_id' => $attachId,
-				'exit'      => $exitCode,
-			]);
+		if (!$done) {
+			$logger->warning('UDP transcode: ffmpeg failed', ['attach_id' => $attachId, 'probe' => $probe]);
 			self::cleanup($tmpDir);
 			return;
 		}
@@ -126,12 +107,9 @@ class UdpTranscodeVideo
 		}
 
 		// Update attach metadata to reflect the transcoded file
-		$origName = $attach['filename'] ?? 'video';
-		$newName  = preg_replace('/\.[^.]+$/', '', $origName) . '.mp4';
-
 		DBA::update('attach', [
 			'filetype' => 'video/mp4',
-			'filename' => $newName,
+			'filename' => UdpVideo::mp4Name((string) $attach['filename']),
 			'filesize' => strlen($newData),
 			'edited'   => DateTimeFormat::utcNow(),
 		], ['id' => $attachId]);
@@ -139,9 +117,14 @@ class UdpTranscodeVideo
 		$logger->info('UDP transcode: completed', [
 			'attach_id'   => $attachId,
 			'udp_media_id'=> $udpMediaId,
-			'src_codec'   => $codec,
+			'source'      => $probe,
 			'new_size'    => strlen($newData),
 		]);
+
+		// Followers link to the same URL, so they only need telling if the type changed
+		if ($attach['filetype'] === 'video/mp4') {
+			return;
+		}
 
 		// Re-federate any origin items that embed this attachment so followers
 		// receive an AP Update with the corrected video/mp4 MIME type.
@@ -149,10 +132,11 @@ class UdpTranscodeVideo
 		// and since edited > created the AP Transmitter sends Update (not Create).
 		// Item::update() calls Post::select(post-user-view) internally, which
 		// joins post-content — no direct 'item' table query needed.
-		$attachPattern = '%/attach/' . $attachId . '%';
+		// The trailing group stops /attach/12 from also matching /attach/123.
+		$attachPattern = '/attach/' . $attachId . '([^0-9]|$)';
 		Item::update(
 			['edited' => DateTimeFormat::utcNow()],
-			['`body` LIKE ? AND `origin` = 1 AND `deleted` = 0', $attachPattern]
+			['`body` REGEXP ? AND `origin` = 1 AND `deleted` = 0', $attachPattern]
 		);
 	}
 

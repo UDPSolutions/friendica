@@ -469,7 +469,7 @@ class Display extends BaseSettings
 			'$platform_icon_style'      => ['platform_icon_style', $this->t('Platform icons style'), $platform_icon_style, $this->t('Style of the platform icons'), $platform_icon_styles, false],
 			'$embed_remote_media'       => ['embed_remote_media', $this->t('Embed remote media'), $embed_remote_media, $this->t('When enabled, remote media will be embedded in the post, like for example YouTube videos.')],
 			'$embed_media'              => ['embed_media', $this->t('Embed supported media'), $embed_media, $this->t('When enabled, remote media will be embedded in the post instead of using the local player if this is supported by the remote system. This is useful for media where the remote player is better than the local one, like for example Peertube videos.')],
-			'$photo_keep_original'      => ['photo_keep_original', $this->t('Keep full-resolution originals by default'), $photo_keep_original, $this->t('When enabled, photos you upload will store a full-resolution copy in addition to the feed preview. You can override this per-post.')],
+			'$photo_keep_original'      => ['photo_keep_original', $this->t('Keep full-resolution originals by default'), $photo_keep_original, $this->t('When enabled, photos and videos you upload will store a full-resolution copy in addition to the smaller one shown in the feed. You can override this per-post.')],
 
 			'$timeline_label'       => $this->t('Label'),
 			'$timeline_descriptiom' => $this->t('Description'),
